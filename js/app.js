@@ -27,9 +27,7 @@
     bookingStatuses: {},
     selectedStopId: null,
     selectedLegIndex: null,
-    mapProvider: deviceInfo.defaultMapProvider, // apple | google
-    mapProviderManual: false,
-    mapLayerType: 'default',       // default | satellite (always defaults to standard map)
+    mapLayerType: 'default',       // default | satellite (always defaults to standard OpenStreetMap)
     showMapLabels: false,
     showMapLabelsUserSet: false,
     showAllDaysOnMap: false,
@@ -77,10 +75,6 @@
         const s = JSON.parse(raw);
         if (s.activeTripId) state.activeTripId = s.activeTripId;
         if (s.activeDayNumber) state.activeDayNumber = s.activeDayNumber;
-        if (s.mapProviderManual && (s.mapProvider === 'apple' || s.mapProvider === 'google')) {
-          state.mapProvider = s.mapProvider;
-          state.mapProviderManual = true;
-        }
         if (s.mapLayerType === 'default' || s.mapLayerType === 'satellite') {
           state.mapLayerType = s.mapLayerType;
         }
@@ -111,8 +105,6 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         activeTripId: state.activeTripId,
         activeDayNumber: state.activeDayNumber,
-        mapProvider: state.mapProvider,
-        mapProviderManual: state.mapProviderManual,
         mapLayerType: state.mapLayerType,
         completedStops: Array.from(state.completedStops),
         bookingStatuses: state.bookingStatuses,
@@ -163,12 +155,6 @@
     const subEl = document.getElementById('appTripSubtitle');
     if (titleEl) titleEl.textContent = meta.title || '旅遊行程模板';
     if (subEl) subEl.textContent = meta.subtitle || meta.destination || '';
-
-    // Map provider switcher
-    const appleBtn = document.getElementById('btnProviderApple');
-    const googleBtn = document.getElementById('btnProviderGoogle');
-    if (appleBtn) appleBtn.classList.toggle('is-active', state.mapProvider === 'apple');
-    if (googleBtn) googleBtn.classList.toggle('is-active', state.mapProvider === 'google');
 
     // Quick FX pill (1-second auto-sync in background; concise display)
     const fxPill = document.getElementById('headerFxPill');
@@ -272,54 +258,41 @@
   }
 
   function updateMapExternalButtons() {
-    const appleBtn = document.getElementById('btnMapOpenApple');
     const googleBtn = document.getElementById('btnMapOpenGoogle');
-    if (!appleBtn || !googleBtn) return;
+    if (!googleBtn) return;
 
     const day = getActiveDay();
     const stops = (day && day.stops) || [];
     if (stops.length === 0) return;
 
-    let appleUrl = '#';
     let googleUrl = '#';
-    let appleLabel = `${ico('apple', 13)} Apple`;
-    let googleLabel = `${ico('pin', 13)} Google`;
+    let googleLabel = `${ico('pin', 13)} Google 地圖`;
 
     if (typeof state.selectedLegIndex === 'number' && stops[state.selectedLegIndex] && stops[state.selectedLegIndex + 1]) {
       const from = stops[state.selectedLegIndex];
       const to = stops[state.selectedLegIndex + 1];
       const tr = to.transitFromPrev || {};
       const isTransit = global.TravelServices.isTransitLeg(tr);
-      appleUrl = global.TravelServices.buildDirectionsMapUrl('apple', from, to, tr.mode, state.mapLayerType);
       googleUrl = global.TravelServices.buildDirectionsMapUrl('google', from, to, tr.mode, state.mapLayerType);
-      appleLabel = isTransit ? `${ico('apple', 13)} Apple 轉乘` : `${ico('apple', 13)} Apple 步行`;
       googleLabel = isTransit ? `${ico('train', 13)} Google 轉乘` : `${ico('walk', 13)} Google 步行`;
     } else if (state.selectedStopId) {
       const idx = stops.findIndex((s) => s.id === state.selectedStopId);
       const stop = idx >= 0 ? stops[idx] : stops[0];
       const prev = idx > 0 ? stops[idx - 1] : null;
       if (prev && stop.transitFromPrev && global.TravelServices.isTransitLeg(stop.transitFromPrev)) {
-        appleUrl = global.TravelServices.buildDirectionsMapUrl('apple', prev, stop, stop.transitFromPrev.mode, state.mapLayerType);
         googleUrl = global.TravelServices.buildDirectionsMapUrl('google', prev, stop, stop.transitFromPrev.mode, state.mapLayerType);
-        appleLabel = `${ico('apple', 13)} Apple 轉乘`;
         googleLabel = `${ico('train', 13)} Google 轉乘`;
       } else {
-        appleUrl = global.TravelServices.buildPlaceMapUrl('apple', stop, state.mapLayerType);
         googleUrl = global.TravelServices.buildPlaceMapUrl('google', stop, state.mapLayerType);
       }
     } else {
       const targetStop = stops[1] || stops[0];
-      appleUrl = global.TravelServices.buildPlaceMapUrl('apple', targetStop, state.mapLayerType);
       googleUrl = global.TravelServices.buildPlaceMapUrl('google', targetStop, state.mapLayerType);
     }
 
-    appleBtn.href = appleUrl;
-    appleBtn.innerHTML = appleLabel;
-    appleBtn.classList.toggle('is-primary', state.mapProvider === 'apple');
-
     googleBtn.href = googleUrl;
     googleBtn.innerHTML = googleLabel;
-    googleBtn.classList.toggle('is-primary', state.mapProvider === 'google');
+    googleBtn.classList.add('is-primary');
   }
 
   function renderMapSideDrawerDom() {
@@ -348,7 +321,6 @@
     renderMapDayRibbon();
     const day = getActiveDay();
     if (mapCtrl && day) {
-      mapCtrl.setProvider(state.mapProvider);
       mapCtrl.setLayerType(state.mapLayerType);
       mapCtrl.setShowLabels(state.showMapLabels);
       mapCtrl.setShowAllDays(state.showAllDaysOnMap);
@@ -1265,27 +1237,6 @@
         state.activeMobileTab = btn.dataset.mobileTab;
         applyResponsiveTabLayout();
       });
-    });
-
-    // Map Provider switcher
-    document.getElementById('btnProviderApple').addEventListener('click', () => {
-      state.mapProvider = 'apple';
-      state.mapProviderManual = true;
-      persistState();
-      updateHeaderPills();
-      renderSidebar();
-      renderMapAndOverlay(false);
-      showToast('已切換為 Apple 地圖模式');
-    });
-
-    document.getElementById('btnProviderGoogle').addEventListener('click', () => {
-      state.mapProvider = 'google';
-      state.mapProviderManual = true;
-      persistState();
-      updateHeaderPills();
-      renderSidebar();
-      renderMapAndOverlay(false);
-      showToast('已切換為 Google 地圖模式');
     });
 
     // Map toolbar controls

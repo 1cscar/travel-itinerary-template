@@ -1,7 +1,7 @@
 /**
  * Interactive Map Controller (Leaflet 1.9.4)
  * - Smooth pan, zoom, fit-bounds, fly-to
- * - Apple Maps / Google Maps visual style & provider switching
+ * - OpenStreetMap default street tiles + satellite imagery layer switcher
  * - Translucent curved chronological route arrows between stops (with midpoint transit badges)
  * - Numbered category pins + toggleable floating stop title chips
  * - Floating glassmorphism overlay cards for Stop & Transit details
@@ -40,7 +40,6 @@
       this.markerLayer = null;
       this.backupLayer = null;
 
-      this.provider = 'apple';
       this.layerType = 'default'; // 'default' | 'satellite'
       this.showLabels = false;
       this.showAllDays = false;
@@ -69,11 +68,6 @@
 
       this.map.on('zoomend', () => this.updateLegVisibility());
 
-      this.applyTileLayer();
-    }
-
-    setProvider(provider) {
-      this.provider = provider === 'google' ? 'google' : 'apple';
       this.applyTileLayer();
     }
 
@@ -106,10 +100,6 @@
         container.classList.remove('map-style-apple', 'map-style-google', 'map-style-dark', 'map-style-satellite');
         if (this.layerType === 'satellite') {
           container.classList.add('map-style-satellite');
-        } else if (this.provider === 'apple') {
-          container.classList.add('map-style-apple');
-        } else {
-          container.classList.add('map-style-google');
         }
       }
 
@@ -132,10 +122,8 @@
         return;
       }
 
-      const url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
-      const attribution = this.provider === 'apple'
-        ? '&copy; Esri, HERE, Garmin, OpenStreetMap (Apple風格)'
-        : '&copy; Esri, HERE, Garmin, OpenStreetMap (Google風格)';
+      const url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      const attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
       this.tileLayer = L.tileLayer(url, {
         maxZoom: 19,

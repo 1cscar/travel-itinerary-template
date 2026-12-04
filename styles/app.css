@@ -1111,10 +1111,6 @@ button {
   z-index: 1;
 }
 
-#tripMapCanvas.map-style-apple .leaflet-tile-pane {
-  filter: saturate(0.76) brightness(1.04) contrast(0.95);
-}
-
 .map-floating-toolbar {
   position: absolute;
   top: 12px;

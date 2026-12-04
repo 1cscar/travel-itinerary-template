@@ -1,7 +1,7 @@
 /**
  * Travel Template Services
- * - Device & OS detection (auto-defaults Apple Maps on macOS/iOS/iPadOS, Google Maps elsewhere)
- * - Map deep-links (Place view & Transit/Walking directions for Apple & Google Maps)
+ * - Device & OS detection
+ * - Google Maps deep-links (Place view & Transit/Walking directions)
  * - Live Exchange Rate Service (open.er-api.com + frankfurter fallback + localStorage cache)
  * - Live Local Weather Service (Open-Meteo forecast API + WMO mapping + seasonal hint)
  * - AI Itinerary JSON Validator & Prompt Generator
@@ -69,7 +69,7 @@
       isMobileDevice: isIPhone || isAndroid,
       osLabel,
       formFactor,
-      defaultMapProvider: isApple ? 'apple' : 'google'
+      defaultMapProvider: 'google'
     };
   }
 
@@ -78,13 +78,6 @@
     const lat = Number(stop.lat);
     const lng = Number(stop.lng);
     const name = encodeURIComponent(stop.localName || stop.title || 'Destination');
-    if (provider === 'apple') {
-      const tParam = layerType === 'satellite' ? '&t=k' : '&t=m';
-      if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        return `https://maps.apple.com/?ll=${lat},${lng}&q=${name}${tParam}`;
-      }
-      return `https://maps.apple.com/?q=${name}${tParam}`;
-    }
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
       return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
     }
@@ -99,17 +92,6 @@
     const sOrig = hasFrom ? `${fromStop.lat},${fromStop.lng}` : '';
 
     const isWalk = transitMode === 'walk';
-
-    if (provider === 'apple') {
-      const dirflg = isWalk ? 'w' : (transitMode === 'taxi' ? 'd' : 'r');
-      const params = new URLSearchParams();
-      if (sOrig) params.set('saddr', sOrig);
-      params.set('daddr', dDest);
-      params.set('dirflg', dirflg);
-      params.set('t', layerType === 'satellite' ? 'k' : 'm');
-      return `https://maps.apple.com/?${params.toString()}`;
-    }
-
     const travelmode = isWalk ? 'walking' : (transitMode === 'taxi' ? 'driving' : 'transit');
     const params = new URLSearchParams({ api: '1', destination: dDest, travelmode });
     if (sOrig) params.set('origin', sOrig);
