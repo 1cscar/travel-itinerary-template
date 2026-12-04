@@ -308,6 +308,130 @@
     });
   }
 
+  function renderItineraryListHtml(state) {
+    const trip = state.trip;
+    const days = trip.days || [];
+    const activeDay = days.find((d) => d.dayNumber === state.activeDayNumber) || days[0];
+    if (!activeDay) return '<div class="empty-box">尚無行程資料</div>';
+
+    if (state.viewMode === 'timeline') {
+      const stops = filterStops(activeDay.stops || [], state);
+      if (stops.length === 0) {
+        return '<div class="empty-box">找不到符合篩選條件的行程項目</div>';
+      }
+      const isFiltered = Boolean(state.searchQuery.trim() || state.activeTagFilter !== 'all');
+      return stops.map((stop) => {
+        const origIdx = activeDay.stops.findIndex((x) => x.id === stop.id);
+        const prevStop = origIdx > 0 ? activeDay.stops[origIdx - 1] : null;
+        return renderStopCard(stop, origIdx + 1, activeDay, state, {
+          showTransitAbove: !isFiltered && origIdx > 0,
+          prevStop,
+          legIndex: origIdx - 1
+        });
+      }).join('');
+    }
+    if (state.viewMode === 'area') {
+      const stops = filterStops(activeDay.stops || [], state);
+      const groups = new Map();
+      stops.forEach((s) => {
+        const key = s.area || '其他區域';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(s);
+      });
+      return Array.from(groups.entries()).map(([areaName, groupStops]) => `
+        <div class="group-section">
+          <div class="group-header">
+            <span class="group-header-title">${ico('pin', 14)} ${esc(areaName)}</span>
+            <span class="group-count">${groupStops.length} 站</span>
+          </div>
+          ${groupStops.map((s) => {
+            const origIdx = activeDay.stops.findIndex((x) => x.id === s.id);
+            const prevStop = origIdx > 0 ? activeDay.stops[origIdx - 1] : null;
+            return renderStopCard(s, origIdx + 1, activeDay, state, { prevStop });
+          }).join('')}
+        </div>
+      `).join('') || '<div class="empty-box">沒有符合條件的地點</div>';
+    }
+    if (state.viewMode === 'transit') {
+      const stops = activeDay.stops || [];
+      const legs = [];
+      for (let i = 1; i < stops.length; i++) {
+        if (stops[i].transitFromPrev) {
+          legs.push({ prev: stops[i - 1], next: stops[i], legIndex: i - 1 });
+        }
+      }
+      return legs.length
+        ? `<div class="group-section">
+            <div class="group-header">
+              <span class="group-header-title">${ico('train', 14)} 第 ${activeDay.dayNumber} 天轉乘路線</span>
+              <span class="group-count">${legs.length} 段</span>
+            </div>
+            ${legs.map(({ prev, next, legIndex }) => `
+              <div class="transit-only-card">
+                <div class="transit-only-route">
+                  <span class="seq-mini">${legIndex + 1}</span> ${esc(prev.time)} ${esc(prev.title)}
+                  <span>→</span>
+                  <span class="seq-mini">${legIndex + 2}</span> ${esc(next.time)} ${esc(next.title)}
+                </div>
+                ${renderTransitConnector(next.transitFromPrev, prev, next, legIndex, state)}
+              </div>
+            `).join('')}
+          </div>`
+        : '<div class="empty-box">此日尚無轉乘段落資料</div>';
+    }
+    if (state.viewMode === 'food') {
+      const allDaysToggle = state.foodScopeAllDays;
+      const scopeHtml = `
+        <div class="scope-toggle-bar">
+          <span>顯示範圍：</span>
+          <button type="button" class="filter-chip ${!allDaysToggle ? 'is-active' : ''}" data-action="set-food-scope" data-all="false">Day ${activeDay.dayNumber}</button>
+          <button type="button" class="filter-chip ${allDaysToggle ? 'is-active' : ''}" data-action="set-food-scope" data-all="true">全部 ${days.length} 天</button>
+        </div>
+      `;
+      const targetDays = allDaysToggle ? days : [activeDay];
+      const foodItems = [];
+      targetDays.forEach((d) => {
+        (d.stops || []).forEach((s, idx) => {
+          if (s.category === 'food' || /午餐|晚餐|早餐|燒肉|烏龍麵|咖哩|沾麵|壽司|餐廳/.test(s.title)) {
+            const prevStop = idx > 0 ? d.stops[idx - 1] : null;
+            foodItems.push({ day: d, stop: s, seq: idx + 1, prevStop });
+          }
+        });
+      });
+      return scopeHtml + (foodItems.length
+        ? foodItems.map(({ day, stop, seq, prevStop }) => `
+            <div class="food-day-wrap">
+              ${allDaysToggle ? `<div class="food-day-badge">D${day.dayNumber} ${esc(day.dateLabel)}（${esc(day.weekday)}）</div>` : ''}
+              ${renderStopCard(stop, seq, day, state, { prevStop })}
+            </div>
+          `).join('')
+        : '<div class="empty-box">此範圍尚無餐廳資訊</div>');
+    }
+    if (state.viewMode === 'category') {
+      const stops = filterStops(activeDay.stops || [], state);
+      const groups = new Map();
+      stops.forEach((s) => {
+        const meta = (global.CATEGORY_META && global.CATEGORY_META[s.category]) || { iconName: 'pin', label: '其他' };
+        if (!groups.has(meta.label)) groups.set(meta.label, { meta, items: [] });
+        groups.get(meta.label).items.push(s);
+      });
+      return Array.from(groups.values()).map(({ meta, items }) => `
+        <div class="group-section">
+          <div class="group-header">
+            <span class="group-header-title">${ico(meta.iconName, 14)} ${esc(meta.label)}</span>
+            <span class="group-count">${items.length}</span>
+          </div>
+          ${items.map((s) => {
+            const origIdx = activeDay.stops.findIndex((x) => x.id === s.id);
+            const prevStop = origIdx > 0 ? activeDay.stops[origIdx - 1] : null;
+            return renderStopCard(s, origIdx + 1, activeDay, state, { prevStop });
+          }).join('')}
+        </div>
+      `).join('');
+    }
+    return '';
+  }
+
   function renderItineraryPanel(state) {
     const trip = state.trip;
     const days = trip.days || [];
@@ -342,119 +466,7 @@
       </button>
     `).join('');
 
-    let bodyHtml = '';
-    if (state.viewMode === 'timeline') {
-      const stops = filterStops(activeDay.stops || [], state);
-      if (stops.length === 0) {
-        bodyHtml = '<div class="empty-box">找不到符合篩選條件的行程項目</div>';
-      } else {
-        const isFiltered = Boolean(state.searchQuery.trim() || state.activeTagFilter !== 'all');
-        bodyHtml = stops.map((stop) => {
-          const origIdx = activeDay.stops.findIndex((x) => x.id === stop.id);
-          const prevStop = origIdx > 0 ? activeDay.stops[origIdx - 1] : null;
-          return renderStopCard(stop, origIdx + 1, activeDay, state, {
-            showTransitAbove: !isFiltered && origIdx > 0,
-            prevStop,
-            legIndex: origIdx - 1
-          });
-        }).join('');
-      }
-    } else if (state.viewMode === 'area') {
-      const stops = filterStops(activeDay.stops || [], state);
-      const groups = new Map();
-      stops.forEach((s) => {
-        const key = s.area || '其他區域';
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(s);
-      });
-      bodyHtml = Array.from(groups.entries()).map(([areaName, groupStops]) => `
-        <div class="group-section">
-          <div class="group-header">
-            <span class="group-header-title">${ico('pin', 14)} ${esc(areaName)}</span>
-            <span class="group-count">${groupStops.length} 站</span>
-          </div>
-          ${groupStops.map((s) => {
-            const origIdx = activeDay.stops.findIndex((x) => x.id === s.id);
-            const prevStop = origIdx > 0 ? activeDay.stops[origIdx - 1] : null;
-            return renderStopCard(s, origIdx + 1, activeDay, state, { prevStop });
-          }).join('')}
-        </div>
-      `).join('') || '<div class="empty-box">沒有符合條件的地點</div>';
-    } else if (state.viewMode === 'transit') {
-      const stops = activeDay.stops || [];
-      const legs = [];
-      for (let i = 1; i < stops.length; i++) {
-        if (stops[i].transitFromPrev) {
-          legs.push({ prev: stops[i - 1], next: stops[i], legIndex: i - 1 });
-        }
-      }
-      bodyHtml = legs.length
-        ? `<div class="group-section">
-            <div class="group-header">
-              <span class="group-header-title">${ico('train', 14)} 第 ${activeDay.dayNumber} 天轉乘路線</span>
-              <span class="group-count">${legs.length} 段</span>
-            </div>
-            ${legs.map(({ prev, next, legIndex }) => `
-              <div class="transit-only-card">
-                <div class="transit-only-route">
-                  <span class="seq-mini">${legIndex + 1}</span> ${esc(prev.time)} ${esc(prev.title)}
-                  <span>→</span>
-                  <span class="seq-mini">${legIndex + 2}</span> ${esc(next.time)} ${esc(next.title)}
-                </div>
-                ${renderTransitConnector(next.transitFromPrev, prev, next, legIndex, state)}
-              </div>
-            `).join('')}
-          </div>`
-        : '<div class="empty-box">此日尚無轉乘段落資料</div>';
-    } else if (state.viewMode === 'food') {
-      const allDaysToggle = state.foodScopeAllDays;
-      const scopeHtml = `
-        <div class="scope-toggle-bar">
-          <span>顯示範圍：</span>
-          <button type="button" class="filter-chip ${!allDaysToggle ? 'is-active' : ''}" data-action="set-food-scope" data-all="false">Day ${activeDay.dayNumber}</button>
-          <button type="button" class="filter-chip ${allDaysToggle ? 'is-active' : ''}" data-action="set-food-scope" data-all="true">全部 8 天</button>
-        </div>
-      `;
-      const targetDays = allDaysToggle ? days : [activeDay];
-      const foodItems = [];
-      targetDays.forEach((d) => {
-        (d.stops || []).forEach((s, idx) => {
-          if (s.category === 'food' || /午餐|晚餐|早餐|燒肉|烏龍麵|咖哩|沾麵|壽司/.test(s.title)) {
-            const prevStop = idx > 0 ? d.stops[idx - 1] : null;
-            foodItems.push({ day: d, stop: s, seq: idx + 1, prevStop });
-          }
-        });
-      });
-      bodyHtml = scopeHtml + (foodItems.length
-        ? foodItems.map(({ day, stop, seq, prevStop }) => `
-            <div class="food-day-wrap">
-              ${allDaysToggle ? `<div class="food-day-badge">D${day.dayNumber} ${esc(day.dateLabel)}（${esc(day.weekday)}）</div>` : ''}
-              ${renderStopCard(stop, seq, day, state, { prevStop })}
-            </div>
-          `).join('')
-        : '<div class="empty-box">此範圍尚無餐廳資訊</div>');
-    } else if (state.viewMode === 'category') {
-      const stops = filterStops(activeDay.stops || [], state);
-      const groups = new Map();
-      stops.forEach((s) => {
-        const meta = (global.CATEGORY_META && global.CATEGORY_META[s.category]) || { iconName: 'pin', label: '其他' };
-        if (!groups.has(meta.label)) groups.set(meta.label, { meta, items: [] });
-        groups.get(meta.label).items.push(s);
-      });
-      bodyHtml = Array.from(groups.values()).map(({ meta, items }) => `
-        <div class="group-section">
-          <div class="group-header">
-            <span class="group-header-title">${ico(meta.iconName, 14)} ${esc(meta.label)}</span>
-            <span class="group-count">${items.length}</span>
-          </div>
-          ${items.map((s) => {
-            const origIdx = activeDay.stops.findIndex((x) => x.id === s.id);
-            const prevStop = origIdx > 0 ? activeDay.stops[origIdx - 1] : null;
-            return renderStopCard(s, origIdx + 1, activeDay, state, { prevStop });
-          }).join('')}
-        </div>
-      `).join('');
-    }
+    const bodyHtml = renderItineraryListHtml(state);
 
     return `
       <div class="day-ribbon-wrap">
@@ -475,7 +487,7 @@
         </div>
         <div class="filter-bar">${tagBarHtml}</div>
       </div>
-      <div class="itinerary-list">
+      <div class="itinerary-list" id="itineraryListContainer">
         ${bodyHtml}
       </div>
     `;
@@ -921,6 +933,8 @@
     esc,
     getRate,
     renderDayRibbonHtml,
+    renderInlineWeatherStrip,
+    renderItineraryListHtml,
     renderItineraryPanel,
     renderInfoPanel,
     renderChecklistsPanel,

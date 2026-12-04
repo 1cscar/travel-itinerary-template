@@ -220,6 +220,13 @@
     return days.find((d) => d.dayNumber === state.activeDayNumber) || days[0];
   }
 
+  function updateItineraryListOnly() {
+    const container = document.getElementById('itineraryListContainer');
+    if (container && global.TravelUI && typeof global.TravelUI.renderItineraryListHtml === 'function') {
+      container.innerHTML = global.TravelUI.renderItineraryListHtml(state);
+    }
+  }
+
   function renderSidebar() {
     const body = document.getElementById('sidebarContent');
     if (!body) return;
@@ -241,14 +248,24 @@
 
     const searchInput = document.getElementById('itinerarySearchInput');
     if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        const pos = e.target.selectionStart;
+      let isImeComposing = false;
+      searchInput.addEventListener('compositionstart', () => {
+        isImeComposing = true;
+      });
+      searchInput.addEventListener('compositionend', (e) => {
+        isImeComposing = false;
         state.searchQuery = e.target.value;
-        renderSidebar();
-        const reInput = document.getElementById('itinerarySearchInput');
-        if (reInput) {
-          reInput.focus();
-          try { reInput.setSelectionRange(pos, pos); } catch {}
+        updateItineraryListOnly();
+      });
+      searchInput.addEventListener('input', (e) => {
+        if (isImeComposing || e.isComposing) return;
+        state.searchQuery = e.target.value;
+        updateItineraryListOnly();
+      });
+      searchInput.addEventListener('search', (e) => {
+        if (e.target.value === '' && state.searchQuery !== '') {
+          state.searchQuery = '';
+          updateItineraryListOnly();
         }
       });
     }
@@ -441,7 +458,15 @@
     state.weatherByKey[key] = data;
     updateHeaderPills();
     if (state.activeDesktopTab === 'itinerary') {
-      renderSidebar();
+      const searchEl = document.getElementById('itinerarySearchInput');
+      if (document.activeElement && searchEl && document.activeElement === searchEl) {
+        const wBtn = document.querySelector('.day-weather-mini');
+        if (wBtn && global.TravelUI && typeof global.TravelUI.renderInlineWeatherStrip === 'function') {
+          wBtn.outerHTML = global.TravelUI.renderInlineWeatherStrip(day, state);
+        }
+      } else {
+        renderSidebar();
+      }
     }
   }
 
