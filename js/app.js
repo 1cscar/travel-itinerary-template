@@ -30,7 +30,6 @@
     mapProvider: deviceInfo.defaultMapProvider, // apple | google
     mapProviderManual: false,
     mapLayerType: 'default',       // default | satellite (always defaults to standard map)
-    theme: 'light',
     showMapLabels: false,
     showMapLabelsUserSet: false,
     showAllDaysOnMap: false,
@@ -60,6 +59,16 @@
 
     if (state.savedTrips.length === 0 && global.DEFAULT_TRIP_DATA) {
       state.savedTrips = [deepClone(global.DEFAULT_TRIP_DATA)];
+    } else if (global.DEFAULT_TRIP_DATA && global.DEFAULT_TRIP_DATA.meta) {
+      const def = global.DEFAULT_TRIP_DATA;
+      const defVer = Number(def.meta.dataVersion || 0);
+      const idx = state.savedTrips.findIndex((t) => t.meta && t.meta.id === def.meta.id);
+      if (idx >= 0) {
+        const curVer = Number((state.savedTrips[idx].meta && state.savedTrips[idx].meta.dataVersion) || 0);
+        if (curVer < defVer) {
+          state.savedTrips[idx] = deepClone(def);
+        }
+      }
     }
 
     try {
@@ -75,7 +84,6 @@
         if (s.mapLayerType === 'default' || s.mapLayerType === 'satellite') {
           state.mapLayerType = s.mapLayerType;
         }
-        if (s.theme === 'dark' || s.theme === 'light') state.theme = s.theme;
         if (Array.isArray(s.completedStops)) state.completedStops = new Set(s.completedStops);
         if (s.bookingStatuses && typeof s.bookingStatuses === 'object') state.bookingStatuses = s.bookingStatuses;
         if (s.homeCurrency) state.homeCurrency = s.homeCurrency;
@@ -106,7 +114,6 @@
         mapProvider: state.mapProvider,
         mapProviderManual: state.mapProviderManual,
         mapLayerType: state.mapLayerType,
-        theme: state.theme,
         completedStops: Array.from(state.completedStops),
         bookingStatuses: state.bookingStatuses,
         homeCurrency: state.homeCurrency,
@@ -134,13 +141,6 @@
 
   function ico(name, size = 14) {
     return global.TravelIcons ? global.TravelIcons.svg(name, size) : '';
-  }
-
-  function applyTheme() {
-    document.documentElement.setAttribute('data-theme', state.theme);
-    const btn = document.getElementById('themeToggleBtn');
-    if (btn) btn.innerHTML = state.theme === 'dark' ? ico('sun', 15) : ico('moon', 15);
-    if (mapCtrl) mapCtrl.setTheme(state.theme);
   }
 
   function updateClocks() {
@@ -188,21 +188,22 @@
     if (defLayerBtn) defLayerBtn.classList.toggle('is-active', state.mapLayerType !== 'satellite');
     if (satLayerBtn) satLayerBtn.classList.toggle('is-active', state.mapLayerType === 'satellite');
 
-    // Quick Weather pill for active day
+    // Quick Weather pill for active trip date only (never shows today's weather as substitute)
     const weatherPill = document.getElementById('headerWeatherPill');
     if (weatherPill) {
       const day = getActiveDay();
       if (day && day.weatherCoords) {
         const key = `${Number(day.weatherCoords.lat).toFixed(2)},${Number(day.weatherCoords.lng).toFixed(2)}`;
         const w = state.weatherByKey[key];
-        if (w && w.current) {
-          const info = global.TravelServices.getWmoInfo(w.current.weather_code);
-          const wIcon = global.TravelIcons ? global.TravelIcons.wmoToIconName(w.current.weather_code) : 'sun';
-          weatherPill.innerHTML = `${ico(wIcon, 14)} <strong>${Math.round(w.current.temperature_2m)}°C</strong>`;
-          weatherPill.title = `${day.weatherCoords.name}：${info.label}`;
-        } else if (day.seasonalTempHint) {
-          weatherPill.innerHTML = `${ico('cloudSun', 14)} ${day.seasonalTempHint.min}–${day.seasonalTempHint.max}°C`;
-          weatherPill.title = day.weatherCoords.name;
+        const dayForecast = w && w.byDate && day.date ? w.byDate[day.date] : null;
+        if (dayForecast) {
+          const info = global.TravelServices.getWmoInfo(dayForecast.weatherCode);
+          const wIcon = global.TravelIcons ? global.TravelIcons.wmoToIconName(dayForecast.weatherCode) : 'sun';
+          weatherPill.innerHTML = `${ico(wIcon, 14)} <strong>${Math.round(dayForecast.tempMin)}–${Math.round(dayForecast.tempMax)}°C</strong>`;
+          weatherPill.title = `${day.dateLabel}（${day.weatherCoords.name}）：${info.label}（${dayForecast.agency || 'JMA'}）`;
+        } else {
+          weatherPill.innerHTML = `${ico('cloudSun', 14)} <span>旅遊天氣（尚未發布）</span>`;
+          weatherPill.title = `${day.dateLabel}（${day.weatherCoords.name}）權威氣象預報尚未發布`;
         }
       }
     }
@@ -435,7 +436,8 @@
     const { lat, lng } = day.weatherCoords;
     const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
     const tz = (state.trip.meta && state.trip.meta.timezone) || 'auto';
-    const data = await global.TravelServices.fetchLocalWeather(lat, lng, tz, force);
+    const tripDates = ((state.trip && state.trip.days) || []).map((d) => d.date).filter(Boolean);
+    const data = await global.TravelServices.fetchTripWeather(lat, lng, tripDates, tz, force);
     state.weatherByKey[key] = data;
     updateHeaderPills();
     if (state.activeDesktopTab === 'itinerary') {
@@ -653,57 +655,91 @@
   function openWeatherModal() {
     const day = getActiveDay();
     if (!day) return;
-    const coords = day.weatherCoords || (state.trip.meta && state.trip.meta.defaultCenter);
+    const days = (state.trip && state.trip.days) || [];
+    const meta = (state.trip && state.trip.meta) || {};
+    const coords = day.weatherCoords || meta.defaultCenter;
     const key = coords ? `${Number(coords.lat).toFixed(2)},${Number(coords.lng).toFixed(2)}` : '';
     const w = state.weatherByKey[key];
-    const destTime = global.TravelServices.formatTimeInZone((state.trip.meta && state.trip.meta.timezone) || 'Asia/Tokyo');
+    const esc = global.TravelUI.esc;
 
-    let currentHtml = '<div class="empty-box">天氣資料載入中或離線中</div>';
-    let dailyHtml = '';
+    const firstDate = (days[0] && days[0].date) || meta.startDate || '';
+    const lastDate = (days[days.length - 1] && days[days.length - 1].date) || meta.endDate || '';
+    const activeForecast = w && w.byDate && day.date ? w.byDate[day.date] : null;
+    const daysUntil = w && typeof w.daysUntilStart === 'number' ? w.daysUntilStart : null;
 
-    if (w && w.current) {
-      const info = global.TravelServices.getWmoInfo(w.current.weather_code);
-      const heroIco = global.TravelIcons ? global.TravelIcons.wmoToIconName(w.current.weather_code) : 'sun';
-      currentHtml = `
+    let statusBannerHtml = '';
+    if (activeForecast) {
+      const info = global.TravelServices.getWmoInfo(activeForecast.weatherCode);
+      const heroIco = global.TravelIcons ? global.TravelIcons.wmoToIconName(activeForecast.weatherCode) : 'sun';
+      statusBannerHtml = `
         <div class="w-hero">
           <div class="w-hero-icon">${ico(heroIco, 38)}</div>
           <div>
-            <div class="w-hero-temp">${Math.round(w.current.temperature_2m)}°C <span>${global.TravelUI.esc(info.label)}</span></div>
-            <div class="w-hero-sub">體感 ${Math.round(w.current.apparent_temperature)}°C · 風速 ${w.current.wind_speed_10m} km/h · 當地 ${destTime}</div>
+            <div class="w-hero-temp">${Math.round(activeForecast.tempMin)}–${Math.round(activeForecast.tempMax)}°C <span>${esc(info.label)}</span></div>
+            <div class="w-hero-sub">Day ${day.dayNumber}（${esc(day.dateLabel)}）降雨機率 ${activeForecast.pop ?? 0}% · 來源：${esc(activeForecast.agency || '日本氣象廳 JMA')}</div>
           </div>
-          <button type="button" class="btn-sm" id="btnRefreshWeatherNow">${ico('rotateCcw', 13)} 更新</button>
+          <button type="button" class="btn-sm" id="btnRefreshWeatherNow">${ico('rotateCcw', 13)} 重新查詢</button>
         </div>
       `;
-
-      if (w.daily && Array.isArray(w.daily.time)) {
-        dailyHtml = `<div class="w-daily-grid">` + w.daily.time.map((dt, i) => {
-          const dIcoName = global.TravelIcons ? global.TravelIcons.wmoToIconName(w.daily.weather_code[i]) : 'sun';
-          const maxT = Math.round(w.daily.temperature_2m_max[i]);
-          const minT = Math.round(w.daily.temperature_2m_min[i]);
-          const pop = w.daily.precipitation_probability_max[i];
-          return `
-            <div class="w-day-col">
-              <div class="wd-dt">${dt.slice(5)}</div>
-              <div class="wd-ico">${ico(dIcoName, 20)}</div>
-              <div class="wd-temp">${minT}° / ${maxT}°</div>
-              <div class="wd-pop">${pop ?? 0}% 降雨</div>
-            </div>
-          `;
-        }).join('') + `</div>`;
-      }
+    } else {
+      const countdownNote = daysUntil !== null && daysUntil > 11
+        ? `距離出發日（${esc(firstDate)}）尚餘 <strong>${daysUntil}</strong> 天，最快將於出發前 16 天內（ECMWF）及 11 天內（日本氣象廳 JMA）陸續發布官方預報。`
+        : '權威氣象預報僅涵蓋旅遊日期範圍內之正式預報資料。';
+      statusBannerHtml = `
+        <div class="w-unavail-banner">
+          <div class="w-unavail-title">
+            ${ico('bell', 16)} <span>旅遊期間（${esc(firstDate)} – ${esc(lastDate)}）預報尚未發布</span>
+            <button type="button" class="btn-xs" id="btnRefreshWeatherNow" style="margin-left:auto">${ico('rotateCcw', 12)} 檢查更新</button>
+          </div>
+          <div class="w-unavail-desc">
+            日本氣象廳（JMA）僅提供未來 7–11 天預報、歐洲氣象中心（ECMWF）僅提供未來 16 天預報。${countdownNote}<br>
+            <strong>系統已嚴格關閉「以今日天氣代替」顯示，避免造成旅遊準備誤判。</strong>
+          </div>
+        </div>
+      `;
     }
 
+    const tripDaysGridHtml = `<div class="w-trip-days-grid">` + days.map((d) => {
+      const f = w && w.byDate && d.date ? w.byDate[d.date] : null;
+      const isAct = d.dayNumber === day.dayNumber;
+      if (f) {
+        const dIcoName = global.TravelIcons ? global.TravelIcons.wmoToIconName(f.weatherCode) : 'sun';
+        const info = global.TravelServices.getWmoInfo(f.weatherCode);
+        return `
+          <div class="w-trip-day-card ${isAct ? 'is-active-day' : ''}">
+            <div class="wtd-head">D${d.dayNumber} · ${esc(d.dateLabel)}（${esc((d.weekday || '').split('・')[0])}）</div>
+            <div class="wtd-ico">${ico(dIcoName, 22)}</div>
+            <div class="wtd-temp">${Math.round(f.tempMin)}° / ${Math.round(f.tempMax)}°</div>
+            <div class="wtd-sub">${esc(info.label)} · ${f.pop ?? 0}% 降雨</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="w-trip-day-card is-pending ${isAct ? 'is-active-day' : ''}">
+          <div class="wtd-head">D${d.dayNumber} · ${esc(d.dateLabel)}（${esc((d.weekday || '').split('・')[0])}）</div>
+          <div class="wtd-ico">—</div>
+          <div class="wtd-temp">尚未發布</div>
+          <div class="wtd-sub">${esc((d.weatherCoords && d.weatherCoords.name.split('（')[0]) || d.area || '')}</div>
+        </div>
+      `;
+    }).join('') + `</div>`;
+
     const hint = day.seasonalTempHint;
-    openModal(`當地即時天氣：${(coords && coords.name) || day.area}`, `
+    openModal(`旅遊期間權威氣象預報：${(coords && coords.name) || day.area}`, `
       <div class="weather-modal-wrap">
-        <div class="w-loc-note">顯示 <strong>Day ${day.dayNumber}（${global.TravelUI.esc(day.dateLabel)}）</strong> 地區（${global.TravelUI.esc((coords && coords.name) || '')}）即時天氣與 7 日預報。</div>
-        ${currentHtml}
-        ${dailyHtml}
+        <div class="w-loc-note">僅顯示本次旅遊日期 <strong>${esc(firstDate)} – ${esc(lastDate)}</strong>（目前選中 Day ${day.dayNumber}・${esc(day.dateLabel)}）的權威機構預報。</div>
+        ${statusBannerHtml}
+        ${tripDaysGridHtml}
+        <div class="w-agency-row">
+          <a class="btn-xs primary" href="https://www.jma.go.jp/bosai/forecast/" target="_blank" rel="noopener noreferrer">${ico('externalLink', 11)} 日本氣象廳 JMA 官網</a>
+          <a class="btn-xs" href="https://tenki.jp/" target="_blank" rel="noopener noreferrer">${ico('externalLink', 11)} 日本氣象協會 tenki.jp</a>
+          <a class="btn-xs" href="https://www.cwa.gov.tw/" target="_blank" rel="noopener noreferrer">${ico('externalLink', 11)} 中央氣象署 CWA</a>
+        </div>
         ${hint ? `
           <div class="w-seasonal-box">
-            <strong>行程日期（${global.TravelUI.esc(day.dateLabel)}）氣候與穿衣建議</strong>
-            <div>預估 ${hint.min}°C – ${hint.max}°C · 日落約 ${global.TravelUI.esc(day.sunsetTime || '16:50')}</div>
-            <p>${global.TravelUI.esc(hint.note)}</p>
+            <strong>往年同期歷史氣候參考（非即時預報 · Day ${day.dayNumber} ${esc(day.dateLabel)}）</strong>
+            <div>歷年平均約 ${hint.min}°C – ${hint.max}°C · 日落約 ${esc(day.sunsetTime || '16:50')}</div>
+            <p>${esc(hint.note)}</p>
           </div>
         ` : ''}
       </div>
@@ -714,7 +750,7 @@
       refBtn.addEventListener('click', async () => {
         await refreshWeatherForDay(day, true);
         openWeatherModal();
-        showToast('已更新當地即時天氣');
+        showToast('已向日本氣象廳 JMA / ECMWF 重新查詢旅遊日預報');
       });
     }
   }
@@ -1003,6 +1039,39 @@
       persistState();
       renderAll(true);
       refreshWeatherForDay(getActiveDay());
+    } else if (action === 'jump-to-stop') {
+      const dayNum = Number(target.dataset.day);
+      const stopId = target.dataset.stopId || '';
+      if (dayNum) state.activeDayNumber = dayNum;
+      state.activeDesktopTab = 'itinerary';
+      state.activeMobileTab = 'itinerary';
+      state.viewMode = 'timeline';
+      state.activeTagFilter = 'all';
+      state.searchQuery = '';
+      state.selectedLegIndex = null;
+      if (stopId) {
+        state.expandedStops.add(stopId);
+        state.selectedStopId = stopId;
+      } else {
+        state.selectedStopId = null;
+      }
+      persistState();
+      renderAll(true);
+      refreshWeatherForDay(getActiveDay());
+      requestAnimationFrame(() => {
+        if (stopId) {
+          const card = document.querySelector(`.stop-card[data-stop-id="${CSS.escape(stopId)}"]`);
+          if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            card.classList.remove('is-flash-highlight');
+            void card.offsetWidth;
+            card.classList.add('is-flash-highlight');
+          }
+          if ((global.innerWidth || 1280) >= 768 && mapCtrl) {
+            mapCtrl.selectStop(stopId, { pan: true });
+          }
+        }
+      });
     } else if (action === 'set-view-mode') {
       state.viewMode = target.dataset.mode;
       renderSidebar();
@@ -1194,13 +1263,6 @@
       showToast('已切換為 Google 地圖模式');
     });
 
-    // Theme toggle
-    document.getElementById('themeToggleBtn').addEventListener('click', () => {
-      state.theme = state.theme === 'dark' ? 'light' : 'dark';
-      persistState();
-      applyTheme();
-    });
-
     // Map toolbar controls
     document.getElementById('btnMapFit').addEventListener('click', () => {
       if (mapCtrl) mapCtrl.fitCurrentDay();
@@ -1283,8 +1345,8 @@
   }
 
   function init() {
+    document.documentElement.removeAttribute('data-theme');
     loadPersistedState();
-    applyTheme();
 
     const center = (state.trip.meta && state.trip.meta.defaultCenter) || { lat: 35.6938, lng: 139.776, zoom: 12 };
     mapCtrl = new global.TripMapController('tripMapCanvas', {
@@ -1309,7 +1371,6 @@
       }
     });
     mapCtrl.init(center);
-    mapCtrl.setTheme(state.theme);
     mapCtrl.setLayerType(state.mapLayerType);
 
     bindEvents();

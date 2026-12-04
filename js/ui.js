@@ -69,31 +69,29 @@
       ? `${Number(day.weatherCoords.lat).toFixed(2)},${Number(day.weatherCoords.lng).toFixed(2)}`
       : 'default';
     const w = state.weatherByKey[wKey];
-    if (w && w.current) {
-      const info = global.TravelServices.getWmoInfo(w.current.weather_code);
-      const wIconName = global.TravelIcons ? global.TravelIcons.wmoToIconName(w.current.weather_code) : 'sun';
+    const dayForecast = w && w.byDate && day.date ? w.byDate[day.date] : null;
+    if (dayForecast) {
+      const info = global.TravelServices.getWmoInfo(dayForecast.weatherCode);
+      const wIconName = global.TravelIcons ? global.TravelIcons.wmoToIconName(dayForecast.weatherCode) : 'sun';
       return `
-        <button type="button" class="day-weather-mini" data-action="open-weather-modal" title="查看當地詳細天氣">
+        <button type="button" class="day-weather-mini" data-action="open-weather-modal" title="查看 ${esc(day.dateLabel)} 權威氣象預報">
           <span class="dw-icon">${ico(wIconName, 20)}</span>
           <span class="dw-meta">
-            <strong>${Math.round(w.current.temperature_2m)}°C ${esc(info.label)}</strong>
-            <small>${esc((day.weatherCoords && day.weatherCoords.name.split('（')[0]) || '')}</small>
+            <strong>${Math.round(dayForecast.tempMin)}–${Math.round(dayForecast.tempMax)}°C ${esc(info.label)}</strong>
+            <small>${esc(dayForecast.agency || 'JMA')} · ${esc(day.dateLabel)}預報</small>
           </span>
         </button>
       `;
     }
-    if (day.seasonalTempHint) {
-      return `
-        <button type="button" class="day-weather-mini" data-action="open-weather-modal" title="查看當地天氣與穿衣提醒">
-          <span class="dw-icon">${ico('cloudSun', 20)}</span>
-          <span class="dw-meta">
-            <strong>${day.seasonalTempHint.min}–${day.seasonalTempHint.max}°C</strong>
-            <small>1 月平均氣溫</small>
-          </span>
-        </button>
-      `;
-    }
-    return '';
+    return `
+      <button type="button" class="day-weather-mini" data-action="open-weather-modal" title="查看旅遊期間官方預報發布狀態">
+        <span class="dw-icon">${ico('cloudSun', 20)}</span>
+        <span class="dw-meta">
+          <strong>預報尚未發布</strong>
+          <small>${esc(day.dateLabel)} JMA／ECMWF</small>
+        </span>
+      </button>
+    `;
   }
 
   function renderDayHeaderBanner(day, state) {
@@ -230,11 +228,12 @@
         ${stop.notes ? `<div class="detail-notes">${esc(stop.notes)}</div>` : ''}
         ${backupHtml}
         <div class="detail-actions">
+          ${stop.bookingUrl ? `<a class="btn-sm ${stop.bookingProvider === 'Klook' ? 'btn-klook' : 'primary'}" href="${esc(stop.bookingUrl)}" target="_blank" rel="noopener noreferrer">${ico('ticket', 13)} ${esc(stop.bookingProvider || '訂票')}預訂 ${ico('externalLink', 11)}</a>` : ''}
           ${transitBtnsHtml}
-          <a class="btn-sm ${!transitBtnsHtml && provider === 'apple' ? 'primary' : ''}" href="${esc(applePlaceUrl)}" target="_blank" rel="noopener noreferrer">
+          <a class="btn-sm ${!stop.bookingUrl && !transitBtnsHtml && provider === 'apple' ? 'primary' : ''}" href="${esc(applePlaceUrl)}" target="_blank" rel="noopener noreferrer">
             ${ico('apple', 13)} Apple 地圖
           </a>
-          <a class="btn-sm ${!transitBtnsHtml && provider === 'google' ? 'primary' : ''}" href="${esc(googlePlaceUrl)}" target="_blank" rel="noopener noreferrer">
+          <a class="btn-sm ${!stop.bookingUrl && !transitBtnsHtml && provider === 'google' ? 'primary' : ''}" href="${esc(googlePlaceUrl)}" target="_blank" rel="noopener noreferrer">
             ${ico('pin', 13)} Google 地圖
           </a>
           <button type="button" class="btn-sm" data-action="show-taxi-card" data-stop-id="${esc(stop.id)}" data-day="${day.dayNumber}">
@@ -583,6 +582,11 @@
 
     const bookingsHtml = bookings.map((b) => {
       const currentStatus = state.bookingStatuses[b.id] || b.status || 'pending';
+      const prov = b.provider || (/klook\.com/i.test(b.link || '') ? 'Klook' : '官網');
+      const isKlook = prov === 'Klook';
+      const jumpLabel = b.relatedStopId
+        ? `前往 Day ${b.relatedDay}・該地點行程`
+        : (b.relatedDay ? `前往 Day ${b.relatedDay} 行程` : '');
       return `
         <div class="booking-card status-${esc(currentStatus)}">
           <div class="bk-top">
@@ -595,8 +599,9 @@
           ${b.openTimeNote ? `<div class="bk-open">${ico('bell', 13)} ${esc(b.openTimeNote)}</div>` : ''}
           ${b.detail ? `<p class="bk-detail">${esc(b.detail)}</p>` : ''}
           <div class="detail-actions">
-            ${b.relatedDay ? `<button type="button" class="btn-xs" data-action="jump-to-day" data-day="${b.relatedDay}">跳至 Day ${b.relatedDay}</button>` : ''}
-            ${b.link ? `<a class="btn-xs" href="${esc(b.link)}" target="_blank" rel="noopener noreferrer">前往官網 ${ico('externalLink', 11)}</a>` : ''}
+            ${b.relatedDay ? `<button type="button" class="btn-xs primary" data-action="jump-to-stop" data-day="${b.relatedDay}" data-stop-id="${esc(b.relatedStopId || '')}">${ico('pin', 11)} ${esc(jumpLabel)}</button>` : ''}
+            ${b.link ? `<a class="btn-xs ${isKlook ? 'btn-klook' : ''}" href="${esc(b.link)}" target="_blank" rel="noopener noreferrer">${isKlook ? 'Klook 訂票/訂位' : `前往 ${esc(prov)}`} ${ico('externalLink', 11)}</a>` : ''}
+            ${b.fallbackLink ? `<a class="btn-xs" href="${esc(b.fallbackLink)}" target="_blank" rel="noopener noreferrer">備用訂票 ${ico('externalLink', 11)}</a>` : ''}
           </div>
         </div>
       `;
@@ -897,9 +902,10 @@
               ${nextLegHtml}
 
               <div class="msd-actions-grid">
+                ${stop.bookingUrl ? `<a class="btn-sm ${stop.bookingProvider === 'Klook' ? 'btn-klook' : 'primary'}" href="${esc(stop.bookingUrl)}" target="_blank" rel="noopener noreferrer">${ico('ticket', 13)} ${esc(stop.bookingProvider || '訂票')}預訂</a>` : ''}
                 ${transitBtnsHtml}
-                <a class="btn-sm ${!transitBtnsHtml && provider === 'apple' ? 'primary' : ''}" href="${esc(applePlaceUrl)}" target="_blank" rel="noopener noreferrer">${ico('apple', 13)} Apple 地圖</a>
-                <a class="btn-sm ${!transitBtnsHtml && provider === 'google' ? 'primary' : ''}" href="${esc(googlePlaceUrl)}" target="_blank" rel="noopener noreferrer">${ico('pin', 13)} Google 地圖</a>
+                <a class="btn-sm ${!stop.bookingUrl && !transitBtnsHtml && provider === 'apple' ? 'primary' : ''}" href="${esc(applePlaceUrl)}" target="_blank" rel="noopener noreferrer">${ico('apple', 13)} Apple 地圖</a>
+                <a class="btn-sm ${!stop.bookingUrl && !transitBtnsHtml && provider === 'google' ? 'primary' : ''}" href="${esc(googlePlaceUrl)}" target="_blank" rel="noopener noreferrer">${ico('pin', 13)} Google 地圖</a>
                 <button type="button" class="btn-sm" data-action="show-taxi-card" data-stop-id="${esc(stop.id)}" data-day="${activeDay.dayNumber}">${ico('taxi', 13)} 大字卡</button>
               </div>
             </div>

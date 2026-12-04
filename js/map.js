@@ -42,7 +42,6 @@
 
       this.provider = 'apple';
       this.layerType = 'default'; // 'default' | 'satellite'
-      this.theme = 'light';
       this.showLabels = false;
       this.showAllDays = false;
 
@@ -70,11 +69,6 @@
 
       this.map.on('zoomend', () => this.updateLegVisibility());
 
-      this.applyTileLayer();
-    }
-
-    setTheme(theme) {
-      this.theme = theme === 'dark' ? 'dark' : 'light';
       this.applyTileLayer();
     }
 
@@ -112,8 +106,6 @@
         container.classList.remove('map-style-apple', 'map-style-google', 'map-style-dark', 'map-style-satellite');
         if (this.layerType === 'satellite') {
           container.classList.add('map-style-satellite');
-        } else if (this.theme === 'dark') {
-          container.classList.add('map-style-dark');
         } else if (this.provider === 'apple') {
           container.classList.add('map-style-apple');
         } else {

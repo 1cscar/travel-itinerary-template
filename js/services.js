@@ -39,7 +39,7 @@
   };
 
   const FX_CACHE_KEY = 'travel_tpl_fx_cache_v1';
-  const WEATHER_CACHE_KEY = 'travel_tpl_weather_cache_v1';
+  const WEATHER_CACHE_KEY = 'travel_tpl_weather_cache_v2';
 
   // ---------------- Device & Map Provider Detection ----------------
   function detectDeviceInfo() {
@@ -389,33 +389,145 @@
     }
   }
 
-  async function fetchLocalWeather(lat, lng, timezone = 'auto', forceRefresh = false) {
-    const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
+  function getTodayYmdInZone(timeZone) {
+    try {
+      const tz = (!timeZone || timeZone === 'auto') ? undefined : timeZone;
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(new Date());
+      const y = parts.find((p) => p.type === 'year')?.value;
+      const m = parts.find((p) => p.type === 'month')?.value;
+      const d = parts.find((p) => p.type === 'day')?.value;
+      if (y && m && d) return `${y}-${m}-${d}`;
+    } catch {
+      // ignore
+    }
+    const dt = new Date();
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  function diffCalendarDays(fromYmd, toYmd) {
+    const a = Date.parse(`${fromYmd}T00:00:00Z`);
+    const b = Date.parse(`${toYmd}T00:00:00Z`);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    return Math.round((b - a) / 86400000);
+  }
+
+  async function fetchTripWeather(lat, lng, tripDates = [], timezone = 'auto', forceRefresh = false) {
+    const normalizedDates = Array.from(new Set((tripDates || []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d))))).sort();
+    const dateSet = new Set(normalizedDates);
+    const firstTripDate = normalizedDates[0] || '';
+    const lastTripDate = normalizedDates[normalizedDates.length - 1] || '';
+    const todayYmd = getTodayYmdInZone(timezone);
+    const daysUntilStart = firstTripDate ? diffCalendarDays(todayYmd, firstTripDate) : null;
+
+    const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}|${firstTripDate}:${lastTripDate}`;
     const cached = readWeatherCache(key);
     const now = Date.now();
     if (!forceRefresh && cached && cached.fetchedAt && now - cached.fetchedAt < 30 * 60 * 1000) {
-      return { ...cached, fromCache: true };
+      return { ...cached, daysUntilStart, fromCache: true };
     }
 
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=${encodeURIComponent(timezone)}&forecast_days=7`;
+    const byDate = {};
+    const anyInHorizon = normalizedDates.some((dt) => {
+      const diff = diffCalendarDays(todayYmd, dt);
+      return diff !== null && diff >= -1 && diff <= 16;
+    });
 
-    try {
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const payload = {
-        fetchedAt: now,
-        isLive: true,
-        current: data.current,
-        daily: data.daily,
-        timezone: data.timezone
-      };
-      writeWeatherCache(key, payload);
-      return payload;
-    } catch {
-      if (cached) return { ...cached, isLive: false, fromCache: true };
-      return { isLive: false, error: true };
+    const agenciesUsed = [];
+    let resolvedTz = timezone;
+
+    if (anyInHorizon) {
+      // Primary authoritative forecast: 日本氣象廳 JMA (via Open-Meteo JMA model, up to 11 days)
+      const needsJma = normalizedDates.some((dt) => {
+        const diff = diffCalendarDays(todayYmd, dt);
+        return diff !== null && diff >= -1 && diff <= 11;
+      });
+      if (needsJma) {
+        try {
+          const jmaUrl = `https://api.open-meteo.com/v1/jma?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=${encodeURIComponent(timezone)}&forecast_days=11`;
+          const res = await fetch(jmaUrl, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.timezone) resolvedTz = data.timezone;
+            if (data.daily && Array.isArray(data.daily.time)) {
+              let matched = 0;
+              data.daily.time.forEach((dt, i) => {
+                if (dateSet.has(dt) && data.daily.temperature_2m_max[i] != null) {
+                  byDate[dt] = {
+                    weatherCode: data.daily.weather_code ? data.daily.weather_code[i] : 1,
+                    tempMax: data.daily.temperature_2m_max[i],
+                    tempMin: data.daily.temperature_2m_min[i],
+                    pop: data.daily.precipitation_probability_max ? data.daily.precipitation_probability_max[i] : null,
+                    sunrise: data.daily.sunrise ? data.daily.sunrise[i] : null,
+                    sunset: data.daily.sunset ? data.daily.sunset[i] : null,
+                    agency: '日本氣象廳 JMA'
+                  };
+                  matched++;
+                }
+              });
+              if (matched > 0) agenciesUsed.push('日本氣象廳 JMA');
+            }
+          }
+        } catch {
+          // fallback to ECMWF below
+        }
+      }
+
+      // Extended/fallback authoritative forecast: ECMWF (up to 16 days, global)
+      const missingInHorizon = normalizedDates.filter((dt) => {
+        if (byDate[dt]) return false;
+        const diff = diffCalendarDays(todayYmd, dt);
+        return diff !== null && diff >= -1 && diff <= 16;
+      });
+
+      if (missingInHorizon.length > 0) {
+        try {
+          const ecmwfUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=${encodeURIComponent(timezone)}&models=ecmwf_ifs025&forecast_days=16`;
+          const res = await fetch(ecmwfUrl, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.timezone) resolvedTz = data.timezone;
+            if (data.daily && Array.isArray(data.daily.time)) {
+              let matched = 0;
+              data.daily.time.forEach((dt, i) => {
+                if (dateSet.has(dt) && !byDate[dt] && data.daily.temperature_2m_max[i] != null) {
+                  byDate[dt] = {
+                    weatherCode: data.daily.weather_code ? data.daily.weather_code[i] : 1,
+                    tempMax: data.daily.temperature_2m_max[i],
+                    tempMin: data.daily.temperature_2m_min[i],
+                    pop: data.daily.precipitation_probability_max ? data.daily.precipitation_probability_max[i] : null,
+                    sunrise: data.daily.sunrise ? data.daily.sunrise[i] : null,
+                    sunset: data.daily.sunset ? data.daily.sunset[i] : null,
+                    agency: 'ECMWF 歐洲氣象中心'
+                  };
+                  matched++;
+                }
+              });
+              if (matched > 0) agenciesUsed.push('ECMWF');
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
     }
+
+    const payload = {
+      fetchedAt: now,
+      isLive: true,
+      forecastAvailable: Object.keys(byDate).length > 0,
+      agencyName: agenciesUsed.length > 0 ? agenciesUsed.join(' / ') : '日本氣象廳 JMA / ECMWF',
+      daysUntilStart,
+      todayYmd,
+      byDate,
+      timezone: resolvedTz
+    };
+    writeWeatherCache(key, payload);
+    return payload;
   }
 
   // ---------------- Timezone Clock Helper ----------------
@@ -555,6 +667,8 @@
           "costCategory": "transport | food | ticket | shopping | hotel | other",
           "tags": ["建議訂位", "只收現金", "可退稅"],
           "notes": "詳細攻略與注意事項",
+          "bookingProvider": "Klook（優先）/ TableCheck / 官網 / Google 地圖",
+          "bookingUrl": "https://www.klook.com/zh-TW/...",
           "backupOption": { "title": "備案店名", "note": "替換說明", "lat": 35.66, "lng": 139.73, "area": "區域" },
           "transitFromPrev": {
             "mode": "train | subway | walk | bus | taxi | ferry | mixed",
@@ -580,8 +694,11 @@
       "status": "pending | open | booked",
       "openTimeNote": "開賣時間（台灣時間）",
       "detail": "注意事項",
-      "link": "https://...",
-      "relatedDay": 3
+      "provider": "Klook（優先）| TableCheck | Google 地圖 | 官網",
+      "link": "https://www.klook.com/zh-TW/...",
+      "fallbackLink": "https://...",
+      "relatedDay": 3,
+      "relatedStopId": "d3-s7"
     }
   ],
   "unscheduledSpots": [
@@ -612,7 +729,7 @@
     formatCurrency,
     convertAmount,
     formatCostWithHome,
-    fetchLocalWeather,
+    fetchTripWeather,
     getWmoInfo,
     formatTimeInZone,
     validateTripJson,

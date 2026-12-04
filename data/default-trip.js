@@ -2,6 +2,7 @@
 window.DEFAULT_TRIP_DATA = {
   "meta": {
     "id": "tokyo-2027-01",
+    "dataVersion": 2,
     "title": "東京冬旅 8 日行程",
     "subtitle": "1/9 – 1/16（詳細版）・錦糸町基地出發",
     "destination": "東京・富士山・鎌倉",
@@ -276,6 +277,8 @@ window.DEFAULT_TRIP_DATA = {
             "燒肉晚餐"
           ],
           "notes": "開到 24:00，Google 評分高達 4.8 非常熱門，強烈建議事先在 Google 地圖訂位。",
+          "bookingProvider": "Google 地圖",
+          "bookingUrl": "https://www.google.com/maps/search/?api=1&query=%E6%B7%B1%E5%B7%9D%E3%83%9B%E3%83%AB%E3%83%A2%E3%83%B3%E8%94%B5+%E6%8A%BC%E4%B8%8A%E5%BA%97",
           "transitFromPrev": {
             "mode": "walk",
             "summary": "押上站走過去（押上 1-24-3）",
@@ -593,7 +596,9 @@ window.DEFAULT_TRIP_DATA = {
             "燒肉晚餐",
             "有備案拉麵"
           ],
-          "notes": "地址實際在新橋 1-5-6，建議先在 Google 地圖訂位。",
+          "notes": "地址實際在新橋 1-5-6，Klook 可線上訂位（若售罄亦可改用 Google 地圖訂位）。",
+          "bookingProvider": "Klook",
+          "bookingUrl": "https://www.klook.com/zh-TW/activity/88690-orenoyakiniku-reservation-tokyo/",
           "backupOption": {
             "title": "阿夫利 AFURI 六本木（柚子鹽拉麵）",
             "note": "不想吃燒肉就改去阿夫利六本木，開到 23:00，從東京塔走過去約 20 分鐘。",
@@ -891,7 +896,9 @@ window.DEFAULT_TRIP_DATA = {
             "需帶護照",
             "日落場"
           ],
-          "notes": "12/27 台灣時間 23:00 開賣，日落場非常搶手！入場須帶護照，頂樓禁止帶背包與三腳架/自拍棒（14F/46F 有寄物櫃）。",
+          "notes": "12/27 台灣時間 23:00 開賣，日落場非常搶手！首選透過 Klook 中文預訂；入場須帶護照，頂樓禁止帶背包與三腳架/自拍棒（14F/46F 有寄物櫃）。",
+          "bookingProvider": "Klook",
+          "bookingUrl": "https://www.klook.com/zh-TW/activity/70672-shibuya-sky-tokyo/",
           "transitFromPrev": {
             "mode": "walk",
             "summary": "Scramble Square 14 樓入口",
@@ -992,7 +999,9 @@ window.DEFAULT_TRIP_DATA = {
             "建議提早訂位",
             "老字號串燒"
           ],
-          "notes": "極為熱門的碳火串燒老店，建議提早預約訂位。",
+          "notes": "極為熱門的碳火串燒老店，Klook 未上架此店，建議提早透過 TableCheck 官方線上訂位。",
+          "bookingProvider": "TableCheck",
+          "bookingUrl": "https://www.tablecheck.com/zh-TW/shops/torishige/reserve",
           "transitFromPrev": {
             "mode": "walk",
             "summary": "新宿站南口走過去（代代木 2-6-5）",
@@ -1174,7 +1183,9 @@ window.DEFAULT_TRIP_DATA = {
             "先看1月維修表",
             "整日遊玩"
           ],
-          "notes": "1 月上旬維修設施較多，先確認官方維修表再決定買樂園（Land）還是海洋（Sea）。入園後馬上用官方 App 抽 DPA / 40週年優先通行卡 / 抽選秀。",
+          "notes": "1 月上旬維修設施較多，先確認官方維修表後再於 Klook 預訂樂園（Land）或海洋（Sea）1 日券。入園後馬上用官方 App 抽 DPA / 40週年優先通行卡 / 抽選秀。",
+          "bookingProvider": "Klook",
+          "bookingUrl": "https://www.klook.com/zh-TW/activity/695-tokyo-disney-resort-1-day-pass-tokyo/",
           "transitFromPrev": {
             "mode": "train",
             "summary": "京葉線 東京 → 舞濱，步行 5 分",
@@ -1270,7 +1281,9 @@ window.DEFAULT_TRIP_DATA = {
             "09:28到河口湖",
             "不用換車"
           ],
-          "notes": "富士回遊 3 號從千葉發車停靠錦糸町，09:28 直達河口湖，不用在新宿換車非常省事！全車指定席務必提前搶票。"
+          "notes": "富士回遊 3 號從千葉發車停靠錦糸町，09:28 直達河口湖，不用在新宿換車非常省事！全車指定席務必提前於 Klook 或 JR えきねっと搶票。",
+          "bookingProvider": "Klook",
+          "bookingUrl": "https://www.klook.com/zh-TW/ptp-32/1012-japan/route-1365/shinjuku-to-kawaguchiko-trains/"
         },
         {
           "id": "d5-s2",
@@ -2266,9 +2279,12 @@ window.DEFAULT_TRIP_DATA = {
       "title": "澀谷 Sky 門票（16:00–16:20 日落場）",
       "status": "pending",
       "openTimeNote": "台灣時間 12/27 23:00 開賣",
-      "detail": "日落場很快賣完，開賣前先註冊帳號填資料，入場必帶護照。",
-      "link": "https://www.shibuya-scramble-square.com/sky/",
-      "relatedDay": 3
+      "detail": "日落場很快賣完，首選透過 Klook 中文即時確認預訂（亦可備用官網），入場必帶護照。",
+      "provider": "Klook",
+      "link": "https://www.klook.com/zh-TW/activity/70672-shibuya-sky-tokyo/",
+      "fallbackLink": "https://www.shibuya-scramble-square.com/sky/",
+      "relatedDay": 3,
+      "relatedStopId": "d3-s7"
     },
     {
       "id": "bk-fuji-excursion",
@@ -2276,39 +2292,63 @@ window.DEFAULT_TRIP_DATA = {
       "title": "JR 特急「富士回遊 3 號 / 44 號」指定席",
       "status": "pending",
       "openTimeNote": "台灣時間 12/13 09:00 開賣（改 1/15 則 12/15 09:00）",
-      "detail": "全車指定席非常搶手，透過 JR 東日本網路訂票系統（えきねっと / JR-EAST Train Reservation）預訂；若看天氣與鎌倉對調要注意開賣日。",
-      "link": "https://www.eki-net.com/",
-      "relatedDay": 5
+      "detail": "全車指定席非常搶手，首選於 Klook 預訂車票（或使用 JR 東日本えきねっと官網），若看天氣與鎌倉對調要注意開賣日。",
+      "provider": "Klook",
+      "link": "https://www.klook.com/zh-TW/ptp-32/1012-japan/route-1365/shinjuku-to-kawaguchiko-trains/",
+      "fallbackLink": "https://www.eki-net.com/",
+      "relatedDay": 5,
+      "relatedStopId": "d5-s1"
     },
     {
       "id": "bk-disney",
       "date": "1/12 行程",
-      "title": "東京迪士尼門票（樂園 / 海洋）",
+      "title": "東京迪士尼門票（樂園 / 海洋 1 日券）",
       "status": "open",
       "openTimeNote": "已開賣",
-      "detail": "1 月上旬設施整修較多，先查看官方維修表後再決定買 Land 或 Sea。",
-      "link": "https://www.tokyodisneyresort.jp/tc/index.html",
-      "relatedDay": 4
+      "detail": "1 月上旬設施整修較多，先查看官方維修表後再於 Klook 買 Land 或 Sea 門票。",
+      "provider": "Klook",
+      "link": "https://www.klook.com/zh-TW/activity/695-tokyo-disney-resort-1-day-pass-tokyo/",
+      "fallbackLink": "https://www.tokyodisneyresort.jp/tc/index.html",
+      "relatedDay": 4,
+      "relatedStopId": "d4-s4"
     },
     {
-      "id": "bk-yakiniku",
-      "date": "1/9 & 1/10 晚餐",
-      "title": "深川ホルモン蔵 押上店、俺の焼肉 銀座 9 丁目",
+      "id": "bk-oreno-yakiniku",
+      "date": "1/10 晚餐",
+      "title": "俺の焼肉 銀座 9 丁目（晚餐訂位）",
       "status": "open",
-      "openTimeNote": "Google 地圖可直接訂位",
-      "detail": "1/9 深川ホルモン蔵（評分 4.8，開至 24:00）與 1/10 俺の焼肉（17:00–22:30）皆可透過 Google 地圖線上訂位。",
-      "link": "https://maps.google.com/",
-      "relatedDay": 1
+      "openTimeNote": "Klook 可預訂座位",
+      "detail": "位於新橋 1-5-6，高 CP 值黑毛和牛燒肉，建議於 Klook 提前預約（備用 Google 地圖訂位）。",
+      "provider": "Klook",
+      "link": "https://www.klook.com/zh-TW/activity/88690-orenoyakiniku-reservation-tokyo/",
+      "fallbackLink": "https://www.google.com/maps/search/?api=1&query=%E4%BF%BA%E3%81%AE%E7%84%BC%E8%82%89+%E9%8A%80%E5%BA%A79%E4%B8%81%E7%9B%AE",
+      "relatedDay": 2,
+      "relatedStopId": "d2-s8"
+    },
+    {
+      "id": "bk-horumongura",
+      "date": "1/9 晚餐",
+      "title": "深川ホルモン蔵 押上店（燒肉訂位）",
+      "status": "open",
+      "openTimeNote": "Klook 未上架，改用 Google 地圖訂位",
+      "detail": "評分 4.8、開至 24:00 的熱門押上燒肉店，Klook 無合作故改由 Google 地圖訂位。",
+      "provider": "Google 地圖",
+      "link": "https://www.google.com/maps/search/?api=1&query=%E6%B7%B1%E5%B7%9D%E3%83%9B%E3%83%AB%E3%83%A2%E3%83%B3%E8%94%B5+%E6%8A%BC%E4%B8%8A%E5%BA%97",
+      "relatedDay": 1,
+      "relatedStopId": "d1-s5"
     },
     {
       "id": "bk-torishige",
       "date": "1/11 晚餐",
-      "title": "鳥茂（新宿代代木串燒）",
+      "title": "鳥茂（新宿代代木碳火串燒）",
       "status": "pending",
-      "openTimeNote": "熱門名店，建議提早訂",
-      "detail": "週一 17:00–24:00 營業，人潮眾多建議提早訂位。",
-      "link": "https://www.google.com/maps/search/?api=1&query=%E9%B3%A5%E8%8C%82+%E4%BB%A3%E3%80%85%E6%9C%A8",
-      "relatedDay": 3
+      "openTimeNote": "Klook 未上架，改用 TableCheck 官網訂位",
+      "detail": "週一 17:00–24:00 營業，超人氣老字號串燒，Klook 無配合，建議提早至 TableCheck 預約。",
+      "provider": "TableCheck",
+      "link": "https://www.tablecheck.com/zh-TW/shops/torishige/reserve",
+      "fallbackLink": "https://www.google.com/maps/search/?api=1&query=%E9%B3%A5%E8%8C%82+%E4%BB%A3%E3%80%85%E6%9C%A8",
+      "relatedDay": 3,
+      "relatedStopId": "d3-s10"
     }
   ],
   "unscheduledSpots": [

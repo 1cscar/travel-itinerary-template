@@ -34,32 +34,6 @@
   --font-sans: "Plus Jakarta Sans", "Noto Sans TC", -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
 }
 
-:root[data-theme="dark"],
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0B1324;
-  --surface: #15233E;
-  --surface-2: #1E3054;
-  --surface-glass: rgba(21, 35, 62, 0.96);
-  --navy: #0A1529;
-  --primary: #5B8BFF;
-  --primary-hover: #739DFF;
-  --primary-soft: rgba(91, 139, 255, 0.22);
-  --accent: #FF8533;
-  --accent-soft: rgba(255, 106, 0, 0.2);
-  --success: #22C58B;
-  --success-soft: rgba(0, 168, 112, 0.2);
-  --warn-bg: rgba(255, 149, 0, 0.22);
-  --warn-text: #FFC266;
-  --text: #FFFFFF;
-  --text-muted: #E2E8F0;
-  --text-soft: #B8C7E0;
-  --border: #334A75;
-  --shadow-xs: 0 1px 4px rgba(0, 0, 0, 0.28);
-  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.36);
-  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.56);
-}
-
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -561,11 +535,6 @@ button {
   background: var(--navy);
   color: #FFFFFF;
   border-color: var(--navy);
-}
-
-[data-theme="dark"] .sort-chip.is-active {
-  background: var(--primary);
-  border-color: var(--primary);
 }
 
 .filter-chip {
@@ -1144,10 +1113,6 @@ button {
 
 #tripMapCanvas.map-style-apple .leaflet-tile-pane {
   filter: saturate(0.76) brightness(1.04) contrast(0.95);
-}
-
-#tripMapCanvas.map-style-dark .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(90%);
 }
 
 .map-floating-toolbar {
@@ -1956,16 +1921,18 @@ button {
 /* Taxi Big-Text Card */
 .taxi-card-hint { font-size: 12px; color: var(--text-soft); margin-bottom: 10px; }
 .taxi-big-box {
-  background: #0F294D;
-  color: #FFFFFF;
+  background: #FFFFFF;
+  color: #0F294D;
+  border: 2px solid #0F294D;
   padding: 26px 20px;
   border-radius: 18px;
   text-align: center;
   margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
 }
-.taxi-jp-name { font-size: 24px; font-weight: 800; line-height: 1.35; margin-bottom: 10px; }
-.taxi-jp-addr { font-size: 18px; line-height: 1.5; color: #E2E8F0; }
-.taxi-station { margin-top: 10px; font-size: 13px; color: #93C5FD; }
+.taxi-jp-name { font-size: 24px; font-weight: 800; line-height: 1.35; margin-bottom: 10px; color: #0F294D; }
+.taxi-jp-addr { font-size: 18px; line-height: 1.5; color: #334155; }
+.taxi-station { margin-top: 10px; font-size: 13px; color: #287DFA; font-weight: 600; }
 
 /* Swap & AI Modal */
 .swap-preset-card {
@@ -2211,53 +2178,81 @@ button {
   .toast-banner { bottom: calc(var(--mobile-nav-h) + 14px); }
 }
 
-/* Explicit high-contrast Dark Mode button & pill overrides */
-[data-theme="dark"] .desktop-tab-btn,
-[data-theme="dark"] .sort-chip,
-[data-theme="dark"] .filter-chip,
-[data-theme="dark"] .ml-btn,
-[data-theme="dark"] .transit-row {
-  color: #E2E8F0;
+/* Stop jump flash highlight */
+.stop-card.is-flash-highlight {
+  animation: stopFlashRing 2.2s ease-out;
+}
+@keyframes stopFlashRing {
+  0% { box-shadow: 0 0 0 4px rgba(50, 100, 255, 0.45); border-color: var(--primary); background: #F5F8FF; }
+  70% { box-shadow: 0 0 0 3px rgba(50, 100, 255, 0.2); }
+  100% { box-shadow: none; }
 }
 
-[data-theme="dark"] .day-pill,
-[data-theme="dark"] .map-tool-btn,
-[data-theme="dark"] .btn-sm,
-[data-theme="dark"] .btn-xs {
-  color: #FFFFFF;
-  background: #1E3054;
-  border-color: #364F80;
+/* Authoritative Trip-Date Weather Modal */
+.w-unavail-banner {
+  background: #FFF8EB;
+  border: 1px solid #FDE68A;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  color: #78350F;
 }
-
-[data-theme="dark"] .day-pill .dp-top,
-[data-theme="dark"] .day-pill .dp-wd {
-  color: #B8C7E0;
+.w-unavail-title {
+  font-size: 15px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: #92400E;
 }
-
-[data-theme="dark"] .day-pill .dp-date,
-[data-theme="dark"] .stop-title,
-[data-theme="dark"] .cost-pill {
-  color: #FFFFFF;
+.w-unavail-desc {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #78350F;
 }
-
-[data-theme="dark"] .day-pill.is-active,
-[data-theme="dark"] .map-tool-btn.is-active,
-[data-theme="dark"] .map-tool-btn.is-primary,
-[data-theme="dark"] .ml-btn.is-active,
-[data-theme="dark"] .btn-sm.primary,
-[data-theme="dark"] .btn-xs.primary {
-  background: #5B8BFF;
-  border-color: #5B8BFF;
-  color: #FFFFFF;
+.w-trip-days-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
 }
-
-[data-theme="dark"] .map-transit-pill {
-  background: rgba(21, 35, 62, 0.94);
-  color: #FFFFFF;
-  border-color: rgba(91, 139, 255, 0.45);
+.w-trip-day-card {
+  border: 1px solid var(--border);
+  background: #FFFFFF;
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
-
-[data-theme="dark"] .map-transit-pill .leg-seq {
-  background: rgba(91, 139, 255, 0.25);
-  color: #93C5FD;
+.w-trip-day-card.is-active-day {
+  border-color: var(--primary);
+  background: #F4F8FF;
+  box-shadow: 0 0 0 1px rgba(50, 100, 255, 0.16);
+}
+.w-trip-day-card.is-pending {
+  background: #F8FAFC;
+  border-style: dashed;
+}
+.wtd-head { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+.wtd-ico { font-size: 20px; line-height: 1.2; color: var(--primary); margin: 2px 0; }
+.wtd-temp { font-size: 13px; font-weight: 800; color: var(--text); }
+.wtd-sub { font-size: 11px; color: var(--text-soft); }
+.w-agency-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.btn-klook {
+  background: #FF5B00 !important;
+  border-color: #FF5B00 !important;
+  color: #FFFFFF !important;
+}
+.btn-klook:hover {
+  background: #E55200 !important;
+  border-color: #E55200 !important;
 }

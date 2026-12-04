@@ -168,6 +168,7 @@
                 "tags": { "type": "array", "items": { "type": "string" } },
                 "notes": { "type": "string" },
                 "bookingUrl": { "type": "string" },
+                "bookingProvider": { "type": "string" },
                 "backupOption": {
                   "type": "object",
                   "properties": {
@@ -211,8 +212,11 @@
           "status": { "type": "string", "enum": ["pending", "open", "booked"] },
           "openTimeNote": { "type": "string" },
           "detail": { "type": "string" },
+          "provider": { "type": "string" },
           "link": { "type": "string" },
-          "relatedDay": { "type": "integer" }
+          "fallbackLink": { "type": "string" },
+          "relatedDay": { "type": "integer" },
+          "relatedStopId": { "type": "string" }
         }
       }
     },
