@@ -248,18 +248,71 @@
     }
   }
 
+  function updateMapExternalButtons() {
+    const appleBtn = document.getElementById('btnMapOpenApple');
+    const googleBtn = document.getElementById('btnMapOpenGoogle');
+    if (!appleBtn || !googleBtn) return;
+
+    const day = getActiveDay();
+    const stops = (day && day.stops) || [];
+    if (stops.length === 0) return;
+
+    let appleUrl = '#';
+    let googleUrl = '#';
+    let appleLabel = '🍎 Apple';
+    let googleLabel = '🗺️ Google';
+
+    if (typeof state.selectedLegIndex === 'number' && stops[state.selectedLegIndex] && stops[state.selectedLegIndex + 1]) {
+      const from = stops[state.selectedLegIndex];
+      const to = stops[state.selectedLegIndex + 1];
+      const tr = to.transitFromPrev || {};
+      const isTransit = global.TravelServices.isTransitLeg(tr);
+      appleUrl = global.TravelServices.buildDirectionsMapUrl('apple', from, to, tr.mode, state.mapLayerType);
+      googleUrl = global.TravelServices.buildDirectionsMapUrl('google', from, to, tr.mode, state.mapLayerType);
+      appleLabel = isTransit ? '🍎 Apple 轉乘' : '🍎 Apple 步行';
+      googleLabel = isTransit ? '🚇 Google 轉乘' : '🚶 Google 步行';
+    } else if (state.selectedStopId) {
+      const idx = stops.findIndex((s) => s.id === state.selectedStopId);
+      const stop = idx >= 0 ? stops[idx] : stops[0];
+      const prev = idx > 0 ? stops[idx - 1] : null;
+      if (prev && stop.transitFromPrev && global.TravelServices.isTransitLeg(stop.transitFromPrev)) {
+        appleUrl = global.TravelServices.buildDirectionsMapUrl('apple', prev, stop, stop.transitFromPrev.mode, state.mapLayerType);
+        googleUrl = global.TravelServices.buildDirectionsMapUrl('google', prev, stop, stop.transitFromPrev.mode, state.mapLayerType);
+        appleLabel = '🍎 Apple 轉乘';
+        googleLabel = '🚇 Google 轉乘';
+      } else {
+        appleUrl = global.TravelServices.buildPlaceMapUrl('apple', stop, state.mapLayerType);
+        googleUrl = global.TravelServices.buildPlaceMapUrl('google', stop, state.mapLayerType);
+      }
+    } else {
+      const targetStop = stops[1] || stops[0];
+      appleUrl = global.TravelServices.buildPlaceMapUrl('apple', targetStop, state.mapLayerType);
+      googleUrl = global.TravelServices.buildPlaceMapUrl('google', targetStop, state.mapLayerType);
+    }
+
+    appleBtn.href = appleUrl;
+    appleBtn.textContent = appleLabel;
+    appleBtn.classList.toggle('is-primary', state.mapProvider === 'apple');
+
+    googleBtn.href = googleUrl;
+    googleBtn.textContent = googleLabel;
+    googleBtn.classList.toggle('is-primary', state.mapProvider === 'google');
+  }
+
   function renderMapSideDrawerDom() {
     const drawer = document.getElementById('mapSideDrawer');
     const backdrop = document.getElementById('mapDrawerBackdrop');
     const mapPane = document.querySelector('.map-pane');
-    if (!drawer) return;
-    const html = global.TravelUI.renderMapSideDrawer(state);
-    const hasContent = Boolean(html);
-    drawer.innerHTML = html;
-    drawer.classList.toggle('is-open', hasContent);
-    drawer.setAttribute('aria-hidden', hasContent ? 'false' : 'true');
-    if (backdrop) backdrop.classList.toggle('is-open', hasContent);
-    if (mapPane) mapPane.classList.toggle('has-drawer-open', hasContent);
+    if (drawer) {
+      const html = global.TravelUI.renderMapSideDrawer(state);
+      const hasContent = Boolean(html);
+      drawer.innerHTML = html;
+      drawer.classList.toggle('is-open', hasContent);
+      drawer.setAttribute('aria-hidden', hasContent ? 'false' : 'true');
+      if (backdrop) backdrop.classList.toggle('is-open', hasContent);
+      if (mapPane) mapPane.classList.toggle('has-drawer-open', hasContent);
+    }
+    updateMapExternalButtons();
   }
 
   function renderMapDayRibbon() {
@@ -1025,60 +1078,31 @@
       state.expandedStops.clear();
       state.expandedLegs.clear();
       renderSidebar();
-    } else if (action === 'locate-stop' || action === 'select-stop') {
+    } else if (action === 'select-stop') {
       const stopId = target.dataset.stopId;
       if (!stopId) return;
       const found = findStopById(stopId, target.dataset.day);
       if (found) {
-        const dayChanged = found.day.dayNumber !== state.activeDayNumber;
         state.activeDayNumber = found.day.dayNumber;
         state.selectedStopId = stopId;
         state.selectedLegIndex = null;
-        if (global.innerWidth < 768) {
-          state.activeMobileTab = 'map';
-          applyResponsiveTabLayout();
-        }
-        if (dayChanged) {
-          renderSidebar();
-          renderMapAndOverlay(false);
-        } else {
-          renderMapSideDrawerDom();
-        }
+        renderMapSideDrawerDom();
         if (mapCtrl) {
-          mapCtrl.invalidateSize();
-          setTimeout(() => mapCtrl.selectStop(stopId, { pan: true }), 130);
+          mapCtrl.selectStop(stopId, { pan: true });
         }
-        renderSidebar();
       }
     } else if (action === 'locate-leg') {
       const legIndex = Number(target.dataset.legIndex);
       state.selectedLegIndex = legIndex;
       state.selectedStopId = null;
-      if (global.innerWidth < 768) {
-        state.activeMobileTab = 'map';
-        applyResponsiveTabLayout();
-      }
       renderMapSideDrawerDom();
       if (mapCtrl) {
-        mapCtrl.invalidateSize();
-        setTimeout(() => mapCtrl.selectLeg(legIndex), 130);
+        mapCtrl.selectLeg(legIndex);
       }
     } else if (action === 'close-map-overlay') {
       state.selectedStopId = null;
       state.selectedLegIndex = null;
       renderMapAndOverlay(false);
-    } else if (action === 'focus-point') {
-      const lat = Number(target.dataset.lat);
-      const lng = Number(target.dataset.lng);
-      const label = target.dataset.label || '';
-      if (global.innerWidth < 768) {
-        state.activeMobileTab = 'map';
-        applyResponsiveTabLayout();
-      }
-      if (mapCtrl) {
-        mapCtrl.invalidateSize();
-        setTimeout(() => mapCtrl.focusArbitraryPoint(lat, lng, label), 130);
-      }
     } else if (action === 'copy-text') {
       copyToClipboard(target.dataset.text || '');
     } else if (action === 'show-taxi-card') {
@@ -1089,9 +1113,6 @@
     } else if (action === 'show-hotel-taxi-card') {
       const h = (state.trip.accommodations && state.trip.accommodations[0]) || null;
       if (h) openTaxiCardModal(h.name, h.localName, h.localAddress || h.address, h.nearestStation);
-    } else if (action === 'open-google-embed') {
-      const found = findStopById(target.dataset.stopId, target.dataset.day);
-      if (found) openGoogleEmbedModal(found.stop);
     } else if (action === 'cycle-booking-status') {
       const id = target.dataset.bookingId;
       const order = ['pending', 'open', 'booked'];

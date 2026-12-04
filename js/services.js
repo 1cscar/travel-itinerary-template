@@ -116,6 +116,10 @@
     return `https://www.google.com/maps/dir/?${params.toString()}`;
   }
 
+  function isTransitLeg(transit) {
+    return Boolean(transit && transit.mode && transit.mode !== 'walk' && transit.mode !== 'taxi');
+  }
+
   // ---------------- Live Exchange Rate Service (1-sec realtime capable) ----------------
   const fxInFlight = new Map();
   let fxBackoffUntil = 0;
@@ -600,6 +604,7 @@
     detectDeviceInfo,
     buildPlaceMapUrl,
     buildDirectionsMapUrl,
+    isTransitLeg,
     fetchExchangeRates,
     formatCurrency,
     convertAmount,

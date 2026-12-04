@@ -151,7 +151,7 @@
 
     const costHtml = costBadgesHtml(stop.costLocalMin, stop.costLocalMax, stop.costDisplay, state);
 
-    const detailHtml = isExpanded ? renderStopExpandedBody(stop, day, state, provider, providerLabel) : '';
+    const detailHtml = isExpanded ? renderStopExpandedBody(stop, day, state, prevStop) : '';
 
     return `
       ${transitRowHtml}
@@ -182,13 +182,35 @@
     `;
   }
 
-  function renderStopExpandedBody(stop, day, state, provider, providerLabel) {
-    const placeUrl = global.TravelServices.buildPlaceMapUrl(provider, stop, state.mapLayerType);
+  function renderStopExpandedBody(stop, day, state, prevStop) {
+    const provider = state.mapProvider;
+    const applePlaceUrl = global.TravelServices.buildPlaceMapUrl('apple', stop, state.mapLayerType);
+    const googlePlaceUrl = global.TravelServices.buildPlaceMapUrl('google', stop, state.mapLayerType);
+
+    let transitBtnsHtml = '';
+    if (prevStop && stop.transitFromPrev) {
+      const tr = stop.transitFromPrev;
+      const isTransit = global.TravelServices.isTransitLeg(tr);
+      const googleDirUrl = global.TravelServices.buildDirectionsMapUrl('google', prevStop, stop, tr.mode, state.mapLayerType);
+      const appleDirUrl = global.TravelServices.buildDirectionsMapUrl('apple', prevStop, stop, tr.mode, state.mapLayerType);
+      const gLabel = isTransit ? '🚇 Google 一鍵轉乘' : (tr.mode === 'walk' ? '🚶 Google 步行' : '🚕 Google 路線');
+      const aLabel = isTransit ? '🍎 Apple 轉乘' : (tr.mode === 'walk' ? '🍎 Apple 步行' : '🍎 Apple 路線');
+      transitBtnsHtml = `
+        <a class="btn-sm ${provider === 'google' ? 'primary' : ''}" href="${esc(googleDirUrl)}" target="_blank" rel="noopener noreferrer">${gLabel}</a>
+        <a class="btn-sm ${provider === 'apple' ? 'primary' : ''}" href="${esc(appleDirUrl)}" target="_blank" rel="noopener noreferrer">${aLabel}</a>
+      `;
+    }
+
     const backupHtml = stop.backupOption
       ? `<div class="detail-backup-box">
           <div class="detail-backup-head">🔄 備案選項：<strong>${esc(stop.backupOption.title)}</strong></div>
           <div class="detail-backup-note">${esc(stop.backupOption.note || '')}</div>
-          ${stop.backupOption.lat ? `<button type="button" class="btn-xs" data-action="focus-point" data-lat="${stop.backupOption.lat}" data-lng="${stop.backupOption.lng}" data-label="${esc(stop.backupOption.title)}">🗺️ 在地圖查看備案位置</button>` : ''}
+          ${Number.isFinite(stop.backupOption.lat) ? `
+            <div class="detail-actions">
+              <a class="btn-xs" href="${esc(global.TravelServices.buildPlaceMapUrl('apple', stop.backupOption, state.mapLayerType))}" target="_blank" rel="noopener noreferrer">🍎 Apple 地圖</a>
+              <a class="btn-xs" href="${esc(global.TravelServices.buildPlaceMapUrl('google', stop.backupOption, state.mapLayerType))}" target="_blank" rel="noopener noreferrer">🗺️ Google 地圖</a>
+            </div>
+          ` : ''}
         </div>`
       : '';
 
@@ -201,17 +223,15 @@
         ${stop.notes ? `<div class="detail-notes">${esc(stop.notes)}</div>` : ''}
         ${backupHtml}
         <div class="detail-actions">
-          <button type="button" class="btn-sm primary" data-action="locate-stop" data-stop-id="${esc(stop.id)}" data-day="${day.dayNumber}">
-            📍 地圖
-          </button>
-          <a class="btn-sm" href="${esc(placeUrl)}" target="_blank" rel="noopener noreferrer">
-            🧭 導航
+          ${transitBtnsHtml}
+          <a class="btn-sm ${!transitBtnsHtml && provider === 'apple' ? 'primary' : ''}" href="${esc(applePlaceUrl)}" target="_blank" rel="noopener noreferrer">
+            🍎 Apple 地圖
+          </a>
+          <a class="btn-sm ${!transitBtnsHtml && provider === 'google' ? 'primary' : ''}" href="${esc(googlePlaceUrl)}" target="_blank" rel="noopener noreferrer">
+            🗺️ Google 地圖
           </a>
           <button type="button" class="btn-sm" data-action="show-taxi-card" data-stop-id="${esc(stop.id)}" data-day="${day.dayNumber}">
             🚕 大字卡
-          </button>
-          <button type="button" class="btn-sm" data-action="open-google-embed" data-stop-id="${esc(stop.id)}" data-day="${day.dayNumber}">
-            🔍 Google
           </button>
         </div>
       </div>
@@ -229,7 +249,9 @@
       ? ` (≈ ${global.TravelServices.formatCurrency(Math.round(transit.fareLocal * rate), homeCur)})`
       : '';
     const provider = state.mapProvider;
-    const dirUrl = global.TravelServices.buildDirectionsMapUrl(provider, prevStop, nextStop, transit.mode, state.mapLayerType);
+    const isTransit = global.TravelServices.isTransitLeg(transit);
+    const googleDirUrl = global.TravelServices.buildDirectionsMapUrl('google', prevStop, nextStop, transit.mode, state.mapLayerType);
+    const appleDirUrl = global.TravelServices.buildDirectionsMapUrl('apple', prevStop, nextStop, transit.mode, state.mapLayerType);
 
     return `
       <div class="transit-connector ${isExpanded ? 'is-expanded' : ''}" data-leg-key="${esc(legKey)}">
@@ -253,8 +275,8 @@
               ${transit.icCard ? `<span class="mini-badge ic">💳 可刷 ${esc((state.trip.meta.icCard || 'IC 卡').split('（')[0])}</span>` : ''}
             </div>
             <div class="detail-actions">
-              ${legIndex >= 0 ? `<button type="button" class="btn-sm primary" data-action="locate-leg" data-leg-index="${legIndex}">✨ 在地圖高亮箭頭</button>` : ''}
-              <a class="btn-sm" href="${esc(dirUrl)}" target="_blank" rel="noopener noreferrer">🧭 開啟${provider === 'apple' ? 'Apple' : 'Google'}轉乘導航</a>
+              <a class="btn-sm ${provider === 'google' ? 'primary' : ''}" href="${esc(googleDirUrl)}" target="_blank" rel="noopener noreferrer">${isTransit ? '🚇 Google 一鍵轉乘' : '🚶 Google 步行導航'}</a>
+              <a class="btn-sm ${provider === 'apple' ? 'primary' : ''}" href="${esc(appleDirUrl)}" target="_blank" rel="noopener noreferrer">${isTransit ? '🍎 Apple 轉乘導航' : '🍎 Apple 步行導航'}</a>
             </div>
           </div>
         ` : ''}
@@ -347,7 +369,8 @@
           <div class="group-header">📍 ${esc(areaName)} <span class="group-count">${groupStops.length} 站</span></div>
           ${groupStops.map((s) => {
             const origIdx = activeDay.stops.findIndex((x) => x.id === s.id);
-            return renderStopCard(s, origIdx + 1, activeDay, state);
+            const prevStop = origIdx > 0 ? activeDay.stops[origIdx - 1] : null;
+            return renderStopCard(s, origIdx + 1, activeDay, state, { prevStop });
           }).join('')}
         </div>
       `).join('') || '<div class="empty-box">沒有符合條件的地點</div>';
@@ -388,15 +411,16 @@
       targetDays.forEach((d) => {
         (d.stops || []).forEach((s, idx) => {
           if (s.category === 'food' || /午餐|晚餐|早餐|燒肉|烏龍麵|咖哩|沾麵|壽司/.test(s.title)) {
-            foodItems.push({ day: d, stop: s, seq: idx + 1 });
+            const prevStop = idx > 0 ? d.stops[idx - 1] : null;
+            foodItems.push({ day: d, stop: s, seq: idx + 1, prevStop });
           }
         });
       });
       bodyHtml = scopeHtml + (foodItems.length
-        ? foodItems.map(({ day, stop, seq }) => `
+        ? foodItems.map(({ day, stop, seq, prevStop }) => `
             <div class="food-day-wrap">
               ${allDaysToggle ? `<div class="food-day-badge">D${day.dayNumber} ${esc(day.dateLabel)}（${esc(day.weekday)}）</div>` : ''}
-              ${renderStopCard(stop, seq, day, state)}
+              ${renderStopCard(stop, seq, day, state, { prevStop })}
             </div>
           `).join('')
         : '<div class="empty-box">此範圍尚無餐廳資訊</div>');
@@ -414,7 +438,8 @@
           <div class="group-header">${esc(catLabel)} <span class="group-count">${groupStops.length}</span></div>
           ${groupStops.map((s) => {
             const origIdx = activeDay.stops.findIndex((x) => x.id === s.id);
-            return renderStopCard(s, origIdx + 1, activeDay, state);
+            const prevStop = origIdx > 0 ? activeDay.stops[origIdx - 1] : null;
+            return renderStopCard(s, origIdx + 1, activeDay, state, { prevStop });
           }).join('')}
         </div>
       `).join('');
@@ -484,7 +509,8 @@
     }).join('');
 
     const hotelsHtml = hotels.map((h) => {
-      const mapUrl = global.TravelServices.buildPlaceMapUrl(state.mapProvider, h);
+      const appleUrl = global.TravelServices.buildPlaceMapUrl('apple', h, state.mapLayerType);
+      const googleUrl = global.TravelServices.buildPlaceMapUrl('google', h, state.mapLayerType);
       return `
         <div class="info-card">
           <div class="ic-head">
@@ -502,9 +528,9 @@
           ${h.nearestStation ? `<div class="ic-row">🚆 ${esc(h.nearestStation)}</div>` : ''}
           ${(h.notes || []).length ? `<ul class="ic-notes">${h.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
           <div class="detail-actions">
-            <button type="button" class="btn-sm primary" data-action="focus-point" data-lat="${h.lat}" data-lng="${h.lng}" data-label="${esc(h.name)}">📍 在地圖查看飯店</button>
-            <a class="btn-sm" href="${esc(mapUrl)}" target="_blank" rel="noopener noreferrer">🧭 開啟地圖導航</a>
-            <button type="button" class="btn-sm" data-action="show-hotel-taxi-card">🚕 計程車日文地址大字卡</button>
+            <a class="btn-sm ${state.mapProvider === 'apple' ? 'primary' : ''}" href="${esc(appleUrl)}" target="_blank" rel="noopener noreferrer">🍎 Apple 地圖</a>
+            <a class="btn-sm ${state.mapProvider === 'google' ? 'primary' : ''}" href="${esc(googleUrl)}" target="_blank" rel="noopener noreferrer">🗺️ Google 地圖</a>
+            <button type="button" class="btn-sm" data-action="show-hotel-taxi-card">🚕 大字卡</button>
           </div>
         </div>
       `;
@@ -573,7 +599,8 @@
         ${u.notes ? `<div class="bs-note">${esc(u.notes)}</div>` : ''}
         <div class="detail-actions">
           ${Number.isFinite(u.lat) && Number.isFinite(u.lng)
-            ? `<button type="button" class="btn-xs" data-action="focus-point" data-lat="${u.lat}" data-lng="${u.lng}" data-label="${esc(u.title)}">🗺️ 在地圖查看位置</button>`
+            ? `<a class="btn-xs" href="${esc(global.TravelServices.buildPlaceMapUrl('apple', u, state.mapLayerType))}" target="_blank" rel="noopener noreferrer">🍎 Apple 地圖</a>
+               <a class="btn-xs" href="${esc(global.TravelServices.buildPlaceMapUrl('google', u, state.mapLayerType))}" target="_blank" rel="noopener noreferrer">🗺️ Google 地圖</a>`
             : ''}
         </div>
       </div>
@@ -713,7 +740,9 @@
       const to = stops[state.selectedLegIndex + 1];
       const tr = to.transitFromPrev || {};
       const modeIcon = (global.MODE_ICONS && global.MODE_ICONS[tr.mode]) || '🚆';
-      const dirUrl = global.TravelServices.buildDirectionsMapUrl(provider, from, to, tr.mode, state.mapLayerType);
+      const isTransit = global.TravelServices.isTransitLeg(tr);
+      const googleDirUrl = global.TravelServices.buildDirectionsMapUrl('google', from, to, tr.mode, state.mapLayerType);
+      const appleDirUrl = global.TravelServices.buildDirectionsMapUrl('apple', from, to, tr.mode, state.mapLayerType);
       const rate = getRate(state);
       const homeCur = state.homeCurrency || trip.meta.homeCurrency || 'TWD';
       const fareHome = tr.fareLocal > 0
@@ -747,9 +776,10 @@
             </div>
 
             <div class="msd-actions-grid">
-              <a class="btn-sm primary" href="${esc(dirUrl)}" target="_blank" rel="noopener noreferrer">🧭 ${esc(providerLabel)}轉乘導航</a>
-              <button type="button" class="btn-sm" data-action="select-stop" data-stop-id="${esc(from.id)}">查看第 ${state.selectedLegIndex + 1} 站</button>
-              <button type="button" class="btn-sm" data-action="select-stop" data-stop-id="${esc(to.id)}">查看第 ${state.selectedLegIndex + 2} 站</button>
+              <a class="btn-sm ${provider === 'google' ? 'primary' : ''}" href="${esc(googleDirUrl)}" target="_blank" rel="noopener noreferrer">${isTransit ? '🚇 Google 一鍵轉乘' : '🚶 Google 步行導航'}</a>
+              <a class="btn-sm ${provider === 'apple' ? 'primary' : ''}" href="${esc(appleDirUrl)}" target="_blank" rel="noopener noreferrer">${isTransit ? '🍎 Apple 轉乘' : '🍎 Apple 步行'}</a>
+              <button type="button" class="btn-sm" data-action="select-stop" data-stop-id="${esc(from.id)}">第 ${state.selectedLegIndex + 1} 站</button>
+              <button type="button" class="btn-sm" data-action="select-stop" data-stop-id="${esc(to.id)}">第 ${state.selectedLegIndex + 2} 站</button>
             </div>
           </div>
         </div>
@@ -762,11 +792,24 @@
       if (idx >= 0) {
         const stop = stops[idx];
         const cat = (global.CATEGORY_META && global.CATEGORY_META[stop.category]) || { icon: '📍', color: '#2563eb', label: '行程' };
-        const placeUrl = global.TravelServices.buildPlaceMapUrl(provider, stop, state.mapLayerType);
+        const applePlaceUrl = global.TravelServices.buildPlaceMapUrl('apple', stop, state.mapLayerType);
+        const googlePlaceUrl = global.TravelServices.buildPlaceMapUrl('google', stop, state.mapLayerType);
         const prevStop = idx > 0 ? stops[idx - 1] : null;
         const nextStop = idx < stops.length - 1 ? stops[idx + 1] : null;
         const isDone = state.completedStops.has(stop.id);
         const costHtml = costBadgesHtml(stop.costLocalMin, stop.costLocalMax, stop.costDisplay, state);
+
+        let transitBtnsHtml = '';
+        if (prevStop && stop.transitFromPrev) {
+          const tr = stop.transitFromPrev;
+          const isTransit = global.TravelServices.isTransitLeg(tr);
+          const googleDirUrl = global.TravelServices.buildDirectionsMapUrl('google', prevStop, stop, tr.mode, state.mapLayerType);
+          const appleDirUrl = global.TravelServices.buildDirectionsMapUrl('apple', prevStop, stop, tr.mode, state.mapLayerType);
+          transitBtnsHtml = `
+            <a class="btn-sm ${provider === 'google' ? 'primary' : ''}" href="${esc(googleDirUrl)}" target="_blank" rel="noopener noreferrer">${isTransit ? '🚇 Google 一鍵轉乘' : '🚶 Google 步行'}</a>
+            <a class="btn-sm ${provider === 'apple' ? 'primary' : ''}" href="${esc(appleDirUrl)}" target="_blank" rel="noopener noreferrer">${isTransit ? '🍎 Apple 轉乘' : '🍎 Apple 步行'}</a>
+          `;
+        }
 
         const tagsHtml = (stop.tags || []).map((t) => {
           const warn = /現金|訂位|護照|休|排隊|開賣|搶/.test(t);
@@ -777,7 +820,12 @@
           ? `<div class="detail-backup-box">
               <div class="detail-backup-head">🔄 備案選項：<strong>${esc(stop.backupOption.title)}</strong></div>
               <div class="detail-backup-note">${esc(stop.backupOption.note || '')}</div>
-              ${stop.backupOption.lat ? `<button type="button" class="btn-xs" data-action="focus-point" data-lat="${stop.backupOption.lat}" data-lng="${stop.backupOption.lng}" data-label="${esc(stop.backupOption.title)}">📍 在地圖看備案座標</button>` : ''}
+              ${Number.isFinite(stop.backupOption.lat) ? `
+                <div class="detail-actions">
+                  <a class="btn-xs" href="${esc(global.TravelServices.buildPlaceMapUrl('apple', stop.backupOption, state.mapLayerType))}" target="_blank" rel="noopener noreferrer">🍎 Apple 地圖</a>
+                  <a class="btn-xs" href="${esc(global.TravelServices.buildPlaceMapUrl('google', stop.backupOption, state.mapLayerType))}" target="_blank" rel="noopener noreferrer">🗺️ Google 地圖</a>
+                </div>
+              ` : ''}
             </div>`
           : '';
 
@@ -838,9 +886,10 @@
               ${nextLegHtml}
 
               <div class="msd-actions-grid">
-                <a class="btn-sm primary" href="${esc(placeUrl)}" target="_blank" rel="noopener noreferrer">🧭 ${esc(provider === 'apple' ? 'Apple' : 'Google')} 導航</a>
+                ${transitBtnsHtml}
+                <a class="btn-sm ${!transitBtnsHtml && provider === 'apple' ? 'primary' : ''}" href="${esc(applePlaceUrl)}" target="_blank" rel="noopener noreferrer">🍎 Apple 地圖</a>
+                <a class="btn-sm ${!transitBtnsHtml && provider === 'google' ? 'primary' : ''}" href="${esc(googlePlaceUrl)}" target="_blank" rel="noopener noreferrer">🗺️ Google 地圖</a>
                 <button type="button" class="btn-sm" data-action="show-taxi-card" data-stop-id="${esc(stop.id)}" data-day="${activeDay.dayNumber}">🚕 大字卡</button>
-                <button type="button" class="btn-sm" data-action="open-google-embed" data-stop-id="${esc(stop.id)}" data-day="${activeDay.dayNumber}">🔍 Google</button>
               </div>
             </div>
           </div>

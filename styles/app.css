@@ -987,9 +987,16 @@ button {
   font-size: 12px;
   font-weight: 600;
   box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
-.map-tool-btn.is-active {
+.map-tool-btn.is-active,
+.map-tool-btn.is-primary {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
