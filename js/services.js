@@ -123,6 +123,7 @@
   // ---------------- Live Exchange Rate Service (1-sec realtime capable) ----------------
   const fxInFlight = new Map();
   let fxBackoffUntil = 0;
+  let coinbaseDisabledUntil = 0;
 
   function formatSyncClock(ts = Date.now()) {
     return new Date(ts).toLocaleTimeString('zh-TW', {
@@ -180,37 +181,39 @@
     }
 
     const reqPromise = (async () => {
-      // Primary: Coinbase Public Exchange Rates API (CORS enabled, real-time rates, supports 1-sec polling)
-      try {
-        const res = await fetch(`https://api.coinbase.com/v2/exchange-rates?currency=${encodeURIComponent(base)}`, { cache: 'no-store' });
-        if (res.status === 429) {
-          fxBackoffUntil = Date.now() + 15000;
-        } else if (res.ok) {
-          const json = await res.json();
-          const rawRates = json && json.data && json.data.rates;
-          if (rawRates) {
-            const rates = {};
-            Object.keys(rawRates).forEach((k) => {
-              const num = parseFloat(rawRates[k]);
-              if (Number.isFinite(num)) rates[k] = num;
-            });
-            rates[base] = 1;
-            const syncedAt = formatSyncClock(Date.now());
-            const payload = {
-              base,
-              rates,
-              updatedText: `自動同步 ${syncedAt}`,
-              syncedAt,
-              fetchedAt: Date.now(),
-              source: 'Coinbase 即時匯率（每秒同步）',
-              isLive: true
-            };
-            writeFxCache(base, payload);
-            return payload;
+      // Primary: Coinbase Public Exchange Rates API (automatically bypassed if cert/network fails)
+      if (Date.now() > coinbaseDisabledUntil) {
+        try {
+          const res = await fetch(`https://api.coinbase.com/v2/exchange-rates?currency=${encodeURIComponent(base)}`, { cache: 'no-store' });
+          if (res.status === 429) {
+            fxBackoffUntil = Date.now() + 15000;
+          } else if (res.ok) {
+            const json = await res.json();
+            const rawRates = json && json.data && json.data.rates;
+            if (rawRates) {
+              const rates = {};
+              Object.keys(rawRates).forEach((k) => {
+                const num = parseFloat(rawRates[k]);
+                if (Number.isFinite(num)) rates[k] = num;
+              });
+              rates[base] = 1;
+              const syncedAt = formatSyncClock(Date.now());
+              const payload = {
+                base,
+                rates,
+                updatedText: `自動同步 ${syncedAt}`,
+                syncedAt,
+                fetchedAt: Date.now(),
+                source: 'Coinbase 即時匯率（每秒同步）',
+                isLive: true
+              };
+              writeFxCache(base, payload);
+              return payload;
+            }
           }
+        } catch {
+          coinbaseDisabledUntil = Date.now() + 300000;
         }
-      } catch {
-        // fallback below
       }
 
       // Secondary: open.er-api.com

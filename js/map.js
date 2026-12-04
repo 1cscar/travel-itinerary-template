@@ -10,23 +10,23 @@
   'use strict';
 
   const CATEGORY_META = {
-    flight: { icon: '✈️', color: '#0284c7', label: '航班機場' },
-    hotel: { icon: '🏨', color: '#7c3aed', label: '住宿飯店' },
-    sight: { icon: '📸', color: '#e11d48', label: '景點地標' },
-    food: { icon: '🍽️', color: '#ea580c', label: '美食餐廳' },
-    shopping: { icon: '🛍️', color: '#db2777', label: '逛街採買' },
-    transport: { icon: '🚆', color: '#0d9488', label: '交通轉乘' },
-    activity: { icon: '🎡', color: '#2563eb', label: '體驗樂園' }
+    flight: { iconName: 'plane', color: '#0284C7', softBg: '#E0F2FE', label: '航班' },
+    hotel: { iconName: 'hotel', color: '#5B4CE2', softBg: '#EEF2FF', label: '住宿' },
+    sight: { iconName: 'camera', color: '#E11D48', softBg: '#FFE4E6', label: '景點' },
+    food: { iconName: 'utensils', color: '#FF6A00', softBg: '#FFF4EC', label: '美食' },
+    shopping: { iconName: 'shoppingBag', color: '#DB2777', softBg: '#FCE7F3', label: '購物' },
+    transport: { iconName: 'train', color: '#00A870', softBg: '#E6F8F1', label: '交通' },
+    activity: { iconName: 'sparkles', color: '#3264FF', softBg: '#EDF3FF', label: '體驗' }
   };
 
   const MODE_ICONS = {
-    train: '🚆',
-    subway: '🚇',
-    walk: '🚶',
-    bus: '🚌',
-    taxi: '🚕',
-    ferry: '⛴️',
-    mixed: '🔀'
+    train: 'train',
+    subway: 'subway',
+    walk: 'walk',
+    bus: 'bus',
+    taxi: 'taxi',
+    ferry: 'compass',
+    mixed: 'route'
   };
 
   class TripMapController {
@@ -277,13 +277,13 @@
         const curve = this.buildCurvedRoute([from.lat, from.lng], [to.lat, to.lng], curveSign);
 
         const isLegSelected = this.selectedLegIndex === i;
-        const baseColor = isWalk ? '#0d9488' : '#2563eb';
-        const activeColor = '#f97316';
+        const baseColor = isWalk ? '#00A870' : '#3264FF';
+        const activeColor = '#FF6A00';
 
         const polyline = L.polyline(curve.points, {
           color: isLegSelected ? activeColor : baseColor,
           weight: isLegSelected ? 5 : 3.5,
-          opacity: isLegSelected ? 0.88 : 0.52,
+          opacity: isLegSelected ? 0.92 : 0.56,
           dashArray: isWalk ? '6 6' : null,
           lineCap: 'round',
           lineJoin: 'round'
@@ -296,21 +296,23 @@
           iconAnchor: [12, 12],
           html: `<div class="map-route-arrow ${isLegSelected ? 'is-active' : ''}" style="transform: rotate(${curve.angleDeg.toFixed(1)}deg); color: ${isLegSelected ? activeColor : baseColor};">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
-              <path d="M5 4l15 8-15 8 3.6-8z" fill-opacity="${isLegSelected ? '0.95' : '0.68'}"></path>
+              <path d="M5 4l15 8-15 8 3.6-8z" fill-opacity="${isLegSelected ? '0.96' : '0.72'}"></path>
             </svg>
           </div>`
         });
         const arrowMarker = L.marker(curve.arrowLatLng, { icon: arrowIcon, zIndexOffset: 200 }).addTo(this.routeLayer);
 
         // Midpoint translucent transit pill
-        const modeIcon = MODE_ICONS[transit.mode] || '🚆';
+        const modeIconName = MODE_ICONS[transit.mode] || 'train';
+        const modeSvg = global.TravelIcons ? global.TravelIcons.svg(modeIconName, 12) : '';
         const timeShort = transit.rideMins > 0
           ? `${transit.rideMins}分`
           : (transit.walkMins > 0 ? `走${transit.walkMins}分` : (transit.totalMinsText || '移動'));
         const fareShort = transit.fareLocal > 0 ? ` ¥${transit.fareLocal}` : '';
         const pillHtml = `<span class="map-transit-pill ${isLegSelected ? 'is-active' : ''}" title="點擊查看轉乘詳情">
           <span class="leg-seq">${i + 1}→${i + 2}</span>
-          <span>${modeIcon} ${timeShort}${fareShort}</span>
+          ${modeSvg}
+          <span>${timeShort}${fareShort}</span>
         </span>`;
 
         const pillIcon = L.divIcon({
@@ -359,11 +361,10 @@
 
         const pinIcon = L.divIcon({
           className: 'map-stop-pin-wrap',
-          iconSize: [34, 34],
-          iconAnchor: [17, 17],
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
           html: `<div class="map-stop-pin ${isSelected ? 'is-selected' : ''}" style="--pin-color: ${cat.color}">
             <span class="map-stop-num">${idx + 1}</span>
-            <span class="map-stop-cat">${cat.icon}</span>
             ${labelHtml}
           </div>`
         });

@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>智慧旅遊行程模板｜互動地圖・即時換匯・當地天氣</title>
+  <title>智慧旅遊行程｜行程規劃・互動地圖・即時換匯</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
   <link
     rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -12,40 +18,43 @@
   <link rel="stylesheet" href="styles/app.css" />
 </head>
 <body>
-  <!-- Top Header -->
+  <!-- Trip.com Navy-to-Royal-Blue Header -->
   <header class="app-header">
     <div class="header-brand">
-      <div class="brand-logo" aria-hidden="true">🧳</div>
+      <div class="brand-logo" aria-hidden="true">
+        <svg class="ti-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+      </div>
       <div class="brand-titles">
         <h1 id="appTripTitle">東京冬旅 8 日行程</h1>
-        <p id="appTripSubtitle">1/9 – 1/16（詳細版）</p>
+        <p id="appTripSubtitle">1/9 – 1/16・錦糸町基地出發</p>
       </div>
     </div>
 
     <div class="header-pills">
       <div class="header-pill" id="headerClockPill" title="當地時間與本國時間">
-        🕒 載入中...
+        <span>載入中...</span>
       </div>
 
       <button type="button" class="header-pill" id="headerWeatherPill" data-action="open-weather-modal" title="查看當地即時天氣與穿衣提醒">
-        🌤️ 當地天氣
+        <span>當地天氣</span>
       </button>
 
       <button type="button" class="header-pill" id="headerFxPill" data-action="open-fx-modal" title="點擊開啟即時換匯計算機">
-        💱 即時匯率
+        <span>即時匯率</span>
       </button>
 
       <div class="map-provider-switch" role="group" aria-label="地圖模式選擇">
-        <button type="button" class="mp-btn" id="btnProviderApple" title="Apple 地圖風格與連結">🍎 Apple</button>
-        <button type="button" class="mp-btn" id="btnProviderGoogle" title="Google 地圖風格與連結">🗺️ Google</button>
+        <button type="button" class="mp-btn" id="btnProviderApple" title="Apple 地圖風格與連結">Apple</button>
+        <button type="button" class="mp-btn" id="btnProviderGoogle" title="Google 地圖風格與連結">Google</button>
       </div>
 
-      <button type="button" class="header-pill accent" data-action="open-ai-modal" title="透過其他 AI 寫入新行程或匯出備份">
-        🤖 AI 匯入
+      <button type="button" class="header-pill cta-white" data-action="open-ai-modal" title="透過其他 AI 寫入新行程或匯出備份">
+        <svg class="ti-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+        <span>AI 匯入</span>
       </button>
 
-      <button type="button" class="header-pill" id="themeToggleBtn" title="切換日間/夜間模式">
-        🌙
+      <button type="button" class="header-pill icon-only" id="themeToggleBtn" title="切換日間/夜間模式" aria-label="切換日間/夜間模式">
+        <svg class="ti-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
       </button>
     </div>
   </header>
@@ -55,33 +64,60 @@
     <!-- Left Sidebar (Desktop/Tablet) or Main View (Mobile Itinerary/Info) -->
     <section class="sidebar-pane" aria-label="行程選單與資訊">
       <nav class="desktop-tabs" aria-label="主功能分頁">
-        <button type="button" class="desktop-tab-btn is-active" data-tab="itinerary">🗓️ 行程</button>
-        <button type="button" class="desktop-tab-btn" data-tab="info">✈️ 住宿航班</button>
-        <button type="button" class="desktop-tab-btn" data-tab="checklists">🎫 訂位備案</button>
-        <button type="button" class="desktop-tab-btn" data-tab="budget">💰 預算</button>
+        <button type="button" class="desktop-tab-btn is-active" data-tab="itinerary">
+          <svg class="ti-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+          <span>行程</span>
+        </button>
+        <button type="button" class="desktop-tab-btn" data-tab="info">
+          <svg class="ti-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+          <span>住宿航班</span>
+        </button>
+        <button type="button" class="desktop-tab-btn" data-tab="checklists">
+          <svg class="ti-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>
+          <span>訂位備案</span>
+        </button>
+        <button type="button" class="desktop-tab-btn" data-tab="budget">
+          <svg class="ti-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+          <span>預算</span>
+        </button>
       </nav>
       <div class="sidebar-content" id="sidebarContent"></div>
     </section>
 
     <!-- Right Interactive Map Pane -->
     <section class="map-pane" aria-label="互動行程地圖">
-      <!-- Map Day Switcher Top Bar (replaces header on mobile map tab & visible when sidebar day bar is hidden) -->
+      <!-- Map Day Switcher Top Bar -->
       <div class="map-day-bar" id="mapDayRibbon" aria-label="地圖切換日程"></div>
 
       <div class="map-canvas-wrap">
         <div class="map-floating-toolbar">
           <div class="mft-group">
-            <button type="button" class="map-tool-btn btn-tablet-expand" id="btnTabletExpandMap">🗺️ 放大</button>
-            <button type="button" class="map-tool-btn" id="btnMapFit">🎯 置中</button>
-            <button type="button" class="map-tool-btn" id="btnMapLabels">🏷️ 標籤</button>
-            <button type="button" class="map-tool-btn" id="btnMapAllDays">🌐 全部</button>
-            <a class="map-tool-btn map-ext-btn" id="btnMapOpenApple" href="#" target="_blank" rel="noopener noreferrer">🍎 Apple</a>
-            <a class="map-tool-btn map-ext-btn" id="btnMapOpenGoogle" href="#" target="_blank" rel="noopener noreferrer">🗺️ Google</a>
+            <button type="button" class="map-tool-btn btn-tablet-expand" id="btnTabletExpandMap">放大</button>
+            <button type="button" class="map-tool-btn" id="btnMapFit">
+              <svg class="ti-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v2"/><path d="M12 19v2"/><path d="M3 12h2"/><path d="M19 12h2"/></svg>
+              <span>置中</span>
+            </button>
+            <button type="button" class="map-tool-btn" id="btnMapLabels">
+              <svg class="ti-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
+              <span>標籤</span>
+            </button>
+            <button type="button" class="map-tool-btn" id="btnMapAllDays">
+              <svg class="ti-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              <span>全部</span>
+            </button>
+            <a class="map-tool-btn map-ext-btn" id="btnMapOpenApple" href="#" target="_blank" rel="noopener noreferrer">Apple</a>
+            <a class="map-tool-btn map-ext-btn" id="btnMapOpenGoogle" href="#" target="_blank" rel="noopener noreferrer">Google</a>
           </div>
 
           <div class="map-layer-switch" id="mapLayerSwitch" role="group" aria-label="地圖圖層切換">
-            <button type="button" class="ml-btn is-active" id="btnLayerDefault" title="預設標準街道地圖">🗺️ 預設</button>
-            <button type="button" class="ml-btn" id="btnLayerSatellite" title="衛星影像圖層">🛰️ 衛星</button>
+            <button type="button" class="ml-btn is-active" id="btnLayerDefault" title="預設標準街道地圖">
+              <svg class="ti-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              <span>預設</span>
+            </button>
+            <button type="button" class="ml-btn" id="btnLayerSatellite" title="衛星影像圖層">
+              <svg class="ti-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m8 12 4 4 6-6-4-4Z"/><path d="m16 8 3-3"/><path d="M9 21a6 6 0 0 0-6-6"/></svg>
+              <span>衛星</span>
+            </button>
           </div>
         </div>
 
@@ -97,22 +133,22 @@
     <section class="mobile-tools-pane" id="mobileToolsPane" aria-label="手機旅遊工具箱"></section>
   </main>
 
-  <!-- Mobile Bottom Navigation -->
+  <!-- Mobile Bottom Navigation (Klook Style) -->
   <nav class="mobile-bottom-nav" aria-label="手機版導覽列">
     <button type="button" class="mobile-nav-btn is-active" data-mobile-tab="itinerary">
-      <span class="mn-ico">🗓️</span>
+      <svg class="ti-svg mn-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
       <span>行程</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-mobile-tab="map">
-      <span class="mn-ico">🗺️</span>
+      <svg class="ti-svg mn-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
       <span>地圖</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-mobile-tab="info">
-      <span class="mn-ico">✈️</span>
+      <svg class="ti-svg mn-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
       <span>資訊</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-mobile-tab="tools">
-      <span class="mn-ico">🧰</span>
+      <svg class="ti-svg mn-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/></svg>
       <span>工具</span>
     </button>
   </nav>
@@ -122,7 +158,9 @@
     <div class="app-modal-dialog">
       <div class="app-modal-header">
         <h3 id="appModalTitle">視窗標題</h3>
-        <button type="button" class="modal-close-btn" id="appModalClose" aria-label="關閉視窗">✕</button>
+        <button type="button" class="modal-close-btn" id="appModalClose" aria-label="關閉視窗">
+          <svg class="ti-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="app-modal-body" id="appModalBody"></div>
     </div>
@@ -133,6 +171,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="data/default-trip.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/services.js"></script>
   <script src="js/map.js"></script>
   <script src="js/ui.js"></script>

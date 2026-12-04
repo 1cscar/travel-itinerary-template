@@ -132,10 +132,14 @@
     state.toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2600);
   }
 
+  function ico(name, size = 14) {
+    return global.TravelIcons ? global.TravelIcons.svg(name, size) : '';
+  }
+
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
     const btn = document.getElementById('themeToggleBtn');
-    if (btn) btn.textContent = state.theme === 'dark' ? '☀️' : '🌙';
+    if (btn) btn.innerHTML = state.theme === 'dark' ? ico('sun', 15) : ico('moon', 15);
     if (mapCtrl) mapCtrl.setTheme(state.theme);
   }
 
@@ -148,7 +152,7 @@
     const clockEl = document.getElementById('headerClockPill');
     if (clockEl) {
       const destShort = (meta.destination || '當地').split('・')[0];
-      clockEl.innerHTML = `<span class="clk-dest">🕒 ${global.TravelUI.esc(destShort)} <strong>${destTime}</strong></span>`;
+      clockEl.innerHTML = `${ico('clock', 13)} <span class="clk-dest">${global.TravelUI.esc(destShort)} <strong>${destTime}</strong></span>`;
       clockEl.title = `${destShort} ${destTime}｜本國 ${homeTime}`;
     }
   }
@@ -172,7 +176,7 @@
       const localCur = meta.localCurrency || 'JPY';
       const homeCur = state.homeCurrency || meta.homeCurrency || 'TWD';
       const rate = global.TravelUI.getRate(state);
-      const liveDot = state.fx && state.fx.isLive ? '<span class="live-dot" aria-hidden="true"></span>' : '🟡';
+      const liveDot = state.fx && state.fx.isLive ? '<span class="live-dot" aria-hidden="true"></span>' : '<span class="live-dot" style="background:#FF9500" aria-hidden="true"></span>';
       const syncClock = state.fx && state.fx.syncedAt ? state.fx.syncedAt : '--:--:--';
       fxPill.innerHTML = `${liveDot} 1 ${localCur} ≈ <strong>${rate.toFixed(rate < 1 ? 4 : 3)}</strong> ${homeCur}`;
       fxPill.title = `每秒自動同步最新匯率（最後同步 ${syncClock}）`;
@@ -193,10 +197,11 @@
         const w = state.weatherByKey[key];
         if (w && w.current) {
           const info = global.TravelServices.getWmoInfo(w.current.weather_code);
-          weatherPill.innerHTML = `${info.icon} <strong>${Math.round(w.current.temperature_2m)}°C</strong>`;
+          const wIcon = global.TravelIcons ? global.TravelIcons.wmoToIconName(w.current.weather_code) : 'sun';
+          weatherPill.innerHTML = `${ico(wIcon, 14)} <strong>${Math.round(w.current.temperature_2m)}°C</strong>`;
           weatherPill.title = `${day.weatherCoords.name}：${info.label}`;
         } else if (day.seasonalTempHint) {
-          weatherPill.innerHTML = `🌡️ ${day.seasonalTempHint.min}–${day.seasonalTempHint.max}°C`;
+          weatherPill.innerHTML = `${ico('cloudSun', 14)} ${day.seasonalTempHint.min}–${day.seasonalTempHint.max}°C`;
           weatherPill.title = day.weatherCoords.name;
         }
       }
@@ -259,8 +264,8 @@
 
     let appleUrl = '#';
     let googleUrl = '#';
-    let appleLabel = '🍎 Apple';
-    let googleLabel = '🗺️ Google';
+    let appleLabel = `${ico('apple', 13)} Apple`;
+    let googleLabel = `${ico('pin', 13)} Google`;
 
     if (typeof state.selectedLegIndex === 'number' && stops[state.selectedLegIndex] && stops[state.selectedLegIndex + 1]) {
       const from = stops[state.selectedLegIndex];
@@ -269,8 +274,8 @@
       const isTransit = global.TravelServices.isTransitLeg(tr);
       appleUrl = global.TravelServices.buildDirectionsMapUrl('apple', from, to, tr.mode, state.mapLayerType);
       googleUrl = global.TravelServices.buildDirectionsMapUrl('google', from, to, tr.mode, state.mapLayerType);
-      appleLabel = isTransit ? '🍎 Apple 轉乘' : '🍎 Apple 步行';
-      googleLabel = isTransit ? '🚇 Google 轉乘' : '🚶 Google 步行';
+      appleLabel = isTransit ? `${ico('apple', 13)} Apple 轉乘` : `${ico('apple', 13)} Apple 步行`;
+      googleLabel = isTransit ? `${ico('train', 13)} Google 轉乘` : `${ico('walk', 13)} Google 步行`;
     } else if (state.selectedStopId) {
       const idx = stops.findIndex((s) => s.id === state.selectedStopId);
       const stop = idx >= 0 ? stops[idx] : stops[0];
@@ -278,8 +283,8 @@
       if (prev && stop.transitFromPrev && global.TravelServices.isTransitLeg(stop.transitFromPrev)) {
         appleUrl = global.TravelServices.buildDirectionsMapUrl('apple', prev, stop, stop.transitFromPrev.mode, state.mapLayerType);
         googleUrl = global.TravelServices.buildDirectionsMapUrl('google', prev, stop, stop.transitFromPrev.mode, state.mapLayerType);
-        appleLabel = '🍎 Apple 轉乘';
-        googleLabel = '🚇 Google 轉乘';
+        appleLabel = `${ico('apple', 13)} Apple 轉乘`;
+        googleLabel = `${ico('train', 13)} Google 轉乘`;
       } else {
         appleUrl = global.TravelServices.buildPlaceMapUrl('apple', stop, state.mapLayerType);
         googleUrl = global.TravelServices.buildPlaceMapUrl('google', stop, state.mapLayerType);
@@ -291,11 +296,11 @@
     }
 
     appleBtn.href = appleUrl;
-    appleBtn.textContent = appleLabel;
+    appleBtn.innerHTML = appleLabel;
     appleBtn.classList.toggle('is-primary', state.mapProvider === 'apple');
 
     googleBtn.href = googleUrl;
-    googleBtn.textContent = googleLabel;
+    googleBtn.innerHTML = googleLabel;
     googleBtn.classList.toggle('is-primary', state.mapProvider === 'google');
   }
 
@@ -349,7 +354,7 @@
 
     const toggleTabletBtn = document.getElementById('btnTabletExpandMap');
     if (toggleTabletBtn) {
-      toggleTabletBtn.textContent = state.tabletMapExpanded ? '📋 側欄' : '🗺️ 放大';
+      toggleTabletBtn.innerHTML = state.tabletMapExpanded ? `${ico('sidebar', 13)} 側欄` : `${ico('maximize', 13)} 放大`;
     }
 
     if (isMobile) {
@@ -391,32 +396,32 @@
     const day = getActiveDay();
     container.innerHTML = `
       <div class="panel-scroll-inner mobile-tools-inner">
-        <h3 class="section-heading">🧰 旅遊即時工具箱</h3>
+        <h3 class="section-heading">${ico('wrench', 16)} 旅遊即時工具箱</h3>
         <div class="tools-quick-grid">
           <button type="button" class="tool-tile" data-action="open-fx-modal">
-            <span class="tt-ico">💱</span>
+            <span class="tt-ico">${ico('currency', 20)}</span>
             <strong>即時換匯＆退稅</strong>
-            <small>即時匯率換算</small>
+            <small>每秒自動匯率換算</small>
           </button>
           <button type="button" class="tool-tile" data-action="open-weather-modal">
-            <span class="tt-ico">🌤️</span>
+            <span class="tt-ico">${ico('cloudSun', 20)}</span>
             <strong>當地即時天氣</strong>
             <small>${day && day.weatherCoords ? global.TravelUI.esc(day.weatherCoords.name) : '查看預報'}</small>
           </button>
           <button type="button" class="tool-tile" data-action="open-ai-modal">
-            <span class="tt-ico">🤖</span>
+            <span class="tt-ico">${ico('sparkles', 20)}</span>
             <strong>AI 寫入／匯出行程</strong>
             <small>支援貼上 JSON</small>
           </button>
           <button type="button" class="tool-tile" data-action="open-swap-modal">
-            <span class="tt-ico">⇄</span>
+            <span class="tt-ico">${ico('swap', 20)}</span>
             <strong>天氣彈性對調日</strong>
             <small>1/13 富士山 ↔ 1/15 鎌倉</small>
           </button>
         </div>
         <div class="tools-sub-tabs">
-          <button type="button" class="btn-sm primary" data-action="switch-mobile-tool-section" data-sec="checklists">🎫 行前訂位＆備案清單</button>
-          <button type="button" class="btn-sm" data-action="switch-mobile-tool-section" data-sec="budget">💰 花費預算總表</button>
+          <button type="button" class="btn-sm primary" data-action="switch-mobile-tool-section" data-sec="checklists">${ico('ticket', 13)} 行前訂位＆備案</button>
+          <button type="button" class="btn-sm" data-action="switch-mobile-tool-section" data-sec="budget">${ico('wallet', 13)} 預算總表</button>
         </div>
         <div id="mobileToolSubContent">
           ${global.TravelUI.renderChecklistsPanel(state)}
@@ -517,7 +522,7 @@
       `<option value="${c}" ${c === selected ? 'selected' : ''}>${global.TravelServices.CURRENCY_META[c].name}</option>`
     ).join('');
 
-    openModal('💱 即時換匯試算＆退稅計算機', `
+    openModal('即時換匯試算＆退稅計算機', `
       <div class="fx-modal-wrap">
         <div class="fx-status-bar">
           <div>
@@ -552,11 +557,11 @@
         <div class="fx-toggles">
           <label class="fx-check">
             <input type="checkbox" id="fxTaxFreeToggle" />
-            <span>🛍️ 試算日本免稅 10%（滿 ¥5,000 退稅約 ÷ 1.1）</span>
+            <span>試算日本免稅 10%（滿 ¥5,000 退稅約 ÷ 1.1）</span>
           </label>
           <label class="fx-check">
             <input type="checkbox" id="fxCardFeeToggle" />
-            <span>💳 計入海外刷卡手續費 (+1.5%)</span>
+            <span>計入海外刷卡手續費 (+1.5%)</span>
           </label>
         </div>
 
@@ -658,29 +663,30 @@
 
     if (w && w.current) {
       const info = global.TravelServices.getWmoInfo(w.current.weather_code);
+      const heroIco = global.TravelIcons ? global.TravelIcons.wmoToIconName(w.current.weather_code) : 'sun';
       currentHtml = `
         <div class="w-hero">
-          <div class="w-hero-icon">${info.icon}</div>
+          <div class="w-hero-icon">${ico(heroIco, 38)}</div>
           <div>
             <div class="w-hero-temp">${Math.round(w.current.temperature_2m)}°C <span>${global.TravelUI.esc(info.label)}</span></div>
-            <div class="w-hero-sub">體感 ${Math.round(w.current.apparent_temperature)}°C · 風速 ${w.current.wind_speed_10m} km/h · 當地時間 ${destTime}</div>
+            <div class="w-hero-sub">體感 ${Math.round(w.current.apparent_temperature)}°C · 風速 ${w.current.wind_speed_10m} km/h · 當地 ${destTime}</div>
           </div>
-          <button type="button" class="btn-sm" id="btnRefreshWeatherNow">🔄 更新</button>
+          <button type="button" class="btn-sm" id="btnRefreshWeatherNow">${ico('rotateCcw', 13)} 更新</button>
         </div>
       `;
 
       if (w.daily && Array.isArray(w.daily.time)) {
         dailyHtml = `<div class="w-daily-grid">` + w.daily.time.map((dt, i) => {
-          const dInfo = global.TravelServices.getWmoInfo(w.daily.weather_code[i]);
+          const dIcoName = global.TravelIcons ? global.TravelIcons.wmoToIconName(w.daily.weather_code[i]) : 'sun';
           const maxT = Math.round(w.daily.temperature_2m_max[i]);
           const minT = Math.round(w.daily.temperature_2m_min[i]);
           const pop = w.daily.precipitation_probability_max[i];
           return `
             <div class="w-day-col">
               <div class="wd-dt">${dt.slice(5)}</div>
-              <div class="wd-ico">${dInfo.icon}</div>
+              <div class="wd-ico">${ico(dIcoName, 20)}</div>
               <div class="wd-temp">${minT}° / ${maxT}°</div>
-              <div class="wd-pop">☔ ${pop ?? 0}%</div>
+              <div class="wd-pop">${pop ?? 0}% 降雨</div>
             </div>
           `;
         }).join('') + `</div>`;
@@ -688,15 +694,15 @@
     }
 
     const hint = day.seasonalTempHint;
-    openModal(`🌤️ 當地即時天氣：${(coords && coords.name) || day.area}`, `
+    openModal(`當地即時天氣：${(coords && coords.name) || day.area}`, `
       <div class="weather-modal-wrap">
-        <div class="w-loc-note">目前顯示 <strong>Day ${day.dayNumber}（${global.TravelUI.esc(day.dateLabel)}）</strong> 所在地區（${global.TravelUI.esc((coords && coords.name) || '')}）的即時天氣與未來 7 日預報（Open-Meteo）。</div>
+        <div class="w-loc-note">顯示 <strong>Day ${day.dayNumber}（${global.TravelUI.esc(day.dateLabel)}）</strong> 地區（${global.TravelUI.esc((coords && coords.name) || '')}）即時天氣與 7 日預報。</div>
         ${currentHtml}
         ${dailyHtml}
         ${hint ? `
           <div class="w-seasonal-box">
-            <strong>🧥 行程日期（${global.TravelUI.esc(day.dateLabel)}）穿衣與氣候參考：</strong>
-            <div>預估氣溫 ${hint.min}°C – ${hint.max}°C · 日落時間約 ${global.TravelUI.esc(day.sunsetTime || '16:50')}</div>
+            <strong>行程日期（${global.TravelUI.esc(day.dateLabel)}）氣候與穿衣建議</strong>
+            <div>預估 ${hint.min}°C – ${hint.max}°C · 日落約 ${global.TravelUI.esc(day.sunsetTime || '16:50')}</div>
             <p>${global.TravelUI.esc(hint.note)}</p>
           </div>
         ` : ''}
@@ -714,59 +720,19 @@
   }
 
   function openTaxiCardModal(title, localName, localAddress, nearestStation) {
-    openModal('🚕 給司機／店員看（大字卡）', `
+    openModal('給司機／店員看（大字卡）', `
       <div class="taxi-card-wrap">
-        <div class="taxi-card-hint">請將手機畫面橫拿或直接出示給計程車司機 / 路人 / 店員看</div>
+        <div class="taxi-card-hint">請直接出示此畫面給計程車司機、站務員或店員查看</div>
         <div class="taxi-big-box">
           <div class="taxi-jp-name">${global.TravelUI.esc(localName || title)}</div>
           <div class="taxi-jp-addr">${global.TravelUI.esc(localAddress || '（無當地地址）')}</div>
-          ${nearestStation ? `<div class="taxi-station">📍 ${global.TravelUI.esc(nearestStation)}</div>` : ''}
+          ${nearestStation ? `<div class="taxi-station">${global.TravelUI.esc(nearestStation)}</div>` : ''}
         </div>
         <div class="taxi-actions">
-          <button type="button" class="btn-sm primary" data-action="copy-text" data-text="${global.TravelUI.esc(localAddress || localName || title)}">📋 複製日文地址</button>
+          <button type="button" class="btn-sm primary" data-action="copy-text" data-text="${global.TravelUI.esc(localAddress || localName || title)}">${ico('copy', 13)} 複製日文地址</button>
         </div>
       </div>
     `);
-  }
-
-  function openGoogleEmbedModal(stop) {
-    if (!stop) return;
-    const q = encodeURIComponent(`${stop.lat},${stop.lng}`);
-    const gUrl = global.TravelServices.buildPlaceMapUrl('google', stop, state.mapLayerType);
-    const tFlag = state.mapLayerType === 'satellite' ? 'k' : 'm';
-    openModal(`🔍 Google 地圖預覽：${stop.title}`, `
-      <div class="gmap-embed-wrap">
-        <div class="gmap-mode-bar">
-          <span>顯示圖層：</span>
-          <button type="button" class="btn-xs ${tFlag === 'm' ? 'primary' : ''}" id="btnGmapEmbedDefault">🗺️ 預設地圖</button>
-          <button type="button" class="btn-xs ${tFlag === 'k' ? 'primary' : ''}" id="btnGmapEmbedSat">🛰️ 衛星圖</button>
-        </div>
-        <iframe
-          id="gmapEmbedFrame"
-          title="Google Maps Preview"
-          src="https://maps.google.com/maps?q=${q}&z=16&t=${tFlag}&output=embed"
-          loading="lazy"
-          referrerpolicy="no-referrer-when-downgrade"
-        ></iframe>
-        <div class="detail-actions">
-          <a class="btn-sm primary" href="${global.TravelUI.esc(gUrl)}" target="_blank" rel="noopener noreferrer">在 Google 地圖 App 完整開啟 ↗</a>
-        </div>
-      </div>
-    `);
-
-    const frame = document.getElementById('gmapEmbedFrame');
-    const bDef = document.getElementById('btnGmapEmbedDefault');
-    const bSat = document.getElementById('btnGmapEmbedSat');
-    bDef.addEventListener('click', () => {
-      frame.src = `https://maps.google.com/maps?q=${q}&z=16&t=m&output=embed`;
-      bDef.classList.add('primary');
-      bSat.classList.remove('primary');
-    });
-    bSat.addEventListener('click', () => {
-      frame.src = `https://maps.google.com/maps?q=${q}&z=16&t=k&output=embed`;
-      bSat.classList.add('primary');
-      bDef.classList.remove('primary');
-    });
   }
 
   function openSwapDaysModal() {
@@ -775,14 +741,14 @@
       `<option value="${d.dayNumber}">Day ${d.dayNumber} · ${global.TravelUI.esc(d.dateLabel)}（${global.TravelUI.esc(d.weekday)}）— ${global.TravelUI.esc(d.title)}</option>`
     ).join('');
 
-    openModal('⇄ 天氣／行程日對調工具', `
+    openModal('天氣／行程日對調工具', `
       <div class="swap-modal-wrap">
         <div class="swap-preset-card">
           <div>
-            <strong>⛅ 行程備註推薦：1/13（富士山） ↔ 1/15（鎌倉・江之島）</strong>
-            <p>把大晴天留給富士山！一鍵對調後，兩天的地點、景點、交通路線與地圖標記會完整互換（原訂日期格子維持不變）。</p>
+            <strong>推薦彈性調整：1/13（富士山） ↔ 1/15（鎌倉・江之島）</strong>
+            <p>把大晴天留給富士山！對調後兩天的景點與交通路線會完整互換。</p>
           </div>
-          <button type="button" class="btn-sm primary" id="btnPresetSwapFuji">一鍵對調 Day 5 ↔ Day 7</button>
+          <button type="button" class="btn-sm primary" id="btnPresetSwapFuji">${ico('swap', 13)} 一鍵對調 Day 5 ↔ Day 7</button>
         </div>
 
         <hr class="modal-hr" />
@@ -859,39 +825,39 @@
       `;
     }).join('');
 
-    openModal('🤖 AI 行程寫入＆多旅程管理', `
+    openModal('AI 行程寫入＆多旅程管理', `
       <div class="ai-modal-wrap">
         <div class="ai-section">
-          <h4>1. 已儲存的旅遊行程（點擊可隨時切換）</h4>
+          <h4>1. 已儲存的旅遊行程</h4>
           <div class="saved-trips-list">${savedListHtml}</div>
           <div class="detail-actions">
-            <button type="button" class="btn-sm" id="btnExportCurrentJson">⬇️ 匯出目前行程 JSON</button>
-            <button type="button" class="btn-sm" id="btnResetDefaultTrip">↺ 還原內建東京範例</button>
+            <button type="button" class="btn-sm" id="btnExportCurrentJson">${ico('download', 13)} 匯出目前 JSON</button>
+            <button type="button" class="btn-sm" id="btnResetDefaultTrip">${ico('rotateCcw', 13)} 還原東京範例</button>
           </div>
         </div>
 
         <hr class="modal-hr" />
 
         <div class="ai-section">
-          <h4>2. 讓其他 AI 幫你轉換旅遊清單</h4>
-          <p class="ai-hint">複製下方「AI 專用提示詞」，連同你的 PDF / 文字 / Excel 旅遊清單貼給 ChatGPT、Claude 或 Gemini，AI 就會吐出本系統 100% 相容的 JSON。</p>
-          <button type="button" class="btn-sm primary" id="btnCopyAiPrompt">📋 一鍵複製給 AI 的提示詞模板</button>
+          <h4>2. 讓其他 AI 轉換旅遊清單</h4>
+          <p class="ai-hint">複製專用提示詞，連同你的旅遊清單傳給任何 AI，即可產出相容 JSON。</p>
+          <button type="button" class="btn-sm primary" id="btnCopyAiPrompt">${ico('copy', 13)} 一鍵複製 AI 提示詞模板</button>
         </div>
 
         <hr class="modal-hr" />
 
         <div class="ai-section">
-          <h4>3. 匯入 AI 產生的行程 JSON</h4>
+          <h4>3. 匯入行程 JSON</h4>
           <div class="ai-upload-row">
             <label class="btn-sm file-btn">
-              📂 選擇 .json 檔案匯入
+              ${ico('upload', 13)} 選擇 .json 檔案
               <input type="file" id="aiJsonFileInput" accept=".json,application/json" hidden />
             </label>
           </div>
           <textarea id="aiJsonTextarea" rows="7" placeholder="或直接在此貼上 AI 產生的完整 JSON 內容..."></textarea>
           <div id="aiValidationMsg" class="ai-val-msg"></div>
           <div class="detail-actions">
-            <button type="button" class="btn-sm primary" id="btnImportAiJson">✅ 驗證並載入此行程</button>
+            <button type="button" class="btn-sm primary" id="btnImportAiJson">${ico('check', 13)} 驗證並載入行程</button>
           </div>
         </div>
       </div>
