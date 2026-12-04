@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>智慧旅遊行程模板｜互動地圖・即時換匯・當地天氣</title>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="styles/app.css" />
+</head>
+<body>
+  <!-- Top Header -->
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="brand-logo" aria-hidden="true">🧳</div>
+      <div class="brand-titles">
+        <h1 id="appTripTitle">東京冬旅 8 日行程</h1>
+        <p id="appTripSubtitle">1/9 – 1/16（詳細版）</p>
+      </div>
+    </div>
+
+    <div class="header-pills">
+      <div class="header-pill" id="headerClockPill" title="當地時間與本國時間">
+        🕒 載入中...
+      </div>
+
+      <button type="button" class="header-pill" id="headerWeatherPill" data-action="open-weather-modal" title="查看當地即時天氣與穿衣提醒">
+        🌤️ 當地天氣
+      </button>
+
+      <button type="button" class="header-pill" id="headerFxPill" data-action="open-fx-modal" title="點擊開啟即時換匯計算機">
+        💱 即時匯率
+      </button>
+
+      <div class="map-provider-switch" role="group" aria-label="地圖模式選擇">
+        <button type="button" class="mp-btn" id="btnProviderApple" title="Apple 地圖風格與連結">🍎 Apple 地圖</button>
+        <button type="button" class="mp-btn" id="btnProviderGoogle" title="Google 地圖風格與連結">🗺️ Google 地圖</button>
+        <span class="os-badge" id="mapOsBadge"></span>
+      </div>
+
+      <button type="button" class="header-pill accent" data-action="open-ai-modal" title="透過其他 AI 寫入新行程或匯出備份">
+        🤖 AI 寫入/切換行程
+      </button>
+
+      <button type="button" class="header-pill" id="themeToggleBtn" title="切換日間/夜間模式">
+        🌙 夜間
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="app-workspace" id="appWorkspace">
+    <!-- Left Sidebar (Desktop/Tablet) or Main View (Mobile Itinerary/Info) -->
+    <section class="sidebar-pane" aria-label="行程選單與資訊">
+      <nav class="desktop-tabs" aria-label="主功能分頁">
+        <button type="button" class="desktop-tab-btn is-active" data-tab="itinerary">🗓️ 行程選單</button>
+        <button type="button" class="desktop-tab-btn" data-tab="info">✈️ 航班住宿</button>
+        <button type="button" class="desktop-tab-btn" data-tab="checklists">🎫 訂位＆備案</button>
+        <button type="button" class="desktop-tab-btn" data-tab="budget">💰 花費試算</button>
+      </nav>
+      <div class="sidebar-content" id="sidebarContent"></div>
+    </section>
+
+    <!-- Right Interactive Map Pane -->
+    <section class="map-pane" aria-label="互動行程地圖">
+      <div class="map-floating-toolbar">
+        <div class="mft-group">
+          <button type="button" class="map-tool-btn btn-tablet-expand" id="btnTabletExpandMap">🗺️ 放大地圖</button>
+          <button type="button" class="map-tool-btn" id="btnMapFit">🎯 置中當日路線</button>
+          <button type="button" class="map-tool-btn is-active" id="btnMapLabels">🏷️ 地名標籤</button>
+          <button type="button" class="map-tool-btn" id="btnMapAllDays">🌐 全行程景點</button>
+        </div>
+
+        <div class="map-layer-switch" id="mapLayerSwitch" role="group" aria-label="地圖圖層切換">
+          <button type="button" class="ml-btn is-active" id="btnLayerDefault" title="預設標準街道地圖">🗺️ 預設地圖</button>
+          <button type="button" class="ml-btn" id="btnLayerSatellite" title="衛星影像圖層">🛰️ 衛星圖</button>
+        </div>
+      </div>
+
+      <div id="tripMapCanvas"></div>
+
+      <!-- Map Side Drawer Backdrop (for Mobile/Tablet quick dismiss) & Slide-in Detail Drawer -->
+      <div class="map-drawer-backdrop" id="mapDrawerBackdrop"></div>
+      <aside class="map-side-drawer" id="mapSideDrawer" aria-hidden="true" aria-label="地圖地點詳細資訊側邊欄"></aside>
+    </section>
+
+    <!-- Mobile Tools View (Mobile only) -->
+    <section class="mobile-tools-pane" id="mobileToolsPane" aria-label="手機旅遊工具箱"></section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav" aria-label="手機版導覽列">
+    <button type="button" class="mobile-nav-btn is-active" data-mobile-tab="itinerary">
+      <span class="mn-ico">🗓️</span>
+      <span>行程</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="map">
+      <span class="mn-ico">🗺️</span>
+      <span>地圖</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="info">
+      <span class="mn-ico">✈️</span>
+      <span>資訊</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="tools">
+      <span class="mn-ico">🧰</span>
+      <span>工具</span>
+    </button>
+  </nav>
+
+  <!-- Shared Modal -->
+  <div class="app-modal" id="appModal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="app-modal-dialog">
+      <div class="app-modal-header">
+        <h3 id="appModalTitle">視窗標題</h3>
+        <button type="button" class="modal-close-btn" id="appModalClose" aria-label="關閉視窗">✕</button>
+      </div>
+      <div class="app-modal-body" id="appModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast-banner" id="toastBanner" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="data/default-trip.js"></script>
+  <script src="js/services.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

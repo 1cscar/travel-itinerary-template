@@ -1,0 +1,1326 @@
+/**
+ * Main Application Controller
+ */
+(function (global) {
+  'use strict';
+
+  const STORAGE_KEY = 'travel_tpl_state_v1';
+  const TRIPS_KEY = 'travel_tpl_saved_trips_v1';
+
+  const deviceInfo = global.TravelServices.detectDeviceInfo();
+
+  const state = {
+    trip: null,
+    savedTrips: [],
+    activeTripId: '',
+    activeDayNumber: 1,
+    activeDesktopTab: 'itinerary', // itinerary | info | checklists | budget
+    activeMobileTab: 'itinerary',  // itinerary | map | info | tools
+    tabletMapExpanded: false,
+    viewMode: 'timeline',          // timeline | area | transit | food | category
+    foodScopeAllDays: false,
+    activeTagFilter: 'all',
+    searchQuery: '',
+    expandedStops: new Set(),
+    expandedLegs: new Set(),
+    completedStops: new Set(),
+    bookingStatuses: {},
+    selectedStopId: null,
+    selectedLegIndex: null,
+    mapProvider: deviceInfo.defaultMapProvider, // apple | google
+    mapProviderManual: false,
+    mapLayerType: 'default',       // default | satellite (always defaults to standard map)
+    theme: 'light',
+    showMapLabels: true,
+    showAllDaysOnMap: false,
+    homeCurrency: 'TWD',
+    travelers: 1,
+    fx: null,
+    weatherByKey: {},
+    toastTimer: null
+  };
+
+  let mapCtrl = null;
+  let fxPollTimer = null;
+  let activeFxModalUpdater = null;
+
+  function loadPersistedState() {
+    try {
+      const savedTripsRaw = localStorage.getItem(TRIPS_KEY);
+      if (savedTripsRaw) {
+        const parsed = JSON.parse(savedTripsRaw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          state.savedTrips = parsed;
+        }
+      }
+    } catch {
+      state.savedTrips = [];
+    }
+
+    if (state.savedTrips.length === 0 && global.DEFAULT_TRIP_DATA) {
+      state.savedTrips = [deepClone(global.DEFAULT_TRIP_DATA)];
+    }
+
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.activeTripId) state.activeTripId = s.activeTripId;
+        if (s.activeDayNumber) state.activeDayNumber = s.activeDayNumber;
+        if (s.mapProviderManual && (s.mapProvider === 'apple' || s.mapProvider === 'google')) {
+          state.mapProvider = s.mapProvider;
+          state.mapProviderManual = true;
+        }
+        if (s.mapLayerType === 'default' || s.mapLayerType === 'satellite') {
+          state.mapLayerType = s.mapLayerType;
+        }
+        if (s.theme === 'dark' || s.theme === 'light') state.theme = s.theme;
+        if (Array.isArray(s.completedStops)) state.completedStops = new Set(s.completedStops);
+        if (s.bookingStatuses && typeof s.bookingStatuses === 'object') state.bookingStatuses = s.bookingStatuses;
+        if (s.homeCurrency) state.homeCurrency = s.homeCurrency;
+        if (Number.isInteger(s.travelers) && s.travelers >= 1) state.travelers = s.travelers;
+        if (typeof s.showMapLabels === 'boolean') state.showMapLabels = s.showMapLabels;
+      }
+    } catch {
+      // ignore
+    }
+
+    const foundTrip = state.savedTrips.find((t) => t.meta && t.meta.id === state.activeTripId) || state.savedTrips[0];
+    state.trip = foundTrip || deepClone(global.DEFAULT_TRIP_DATA);
+    state.activeTripId = (state.trip.meta && state.trip.meta.id) || 'default';
+    if (!state.homeCurrency && state.trip.meta && state.trip.meta.homeCurrency) {
+      state.homeCurrency = state.trip.meta.homeCurrency;
+    }
+  }
+
+  function persistState() {
+    try {
+      localStorage.setItem(TRIPS_KEY, JSON.stringify(state.savedTrips));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        activeTripId: state.activeTripId,
+        activeDayNumber: state.activeDayNumber,
+        mapProvider: state.mapProvider,
+        mapProviderManual: state.mapProviderManual,
+        mapLayerType: state.mapLayerType,
+        theme: state.theme,
+        completedStops: Array.from(state.completedStops),
+        bookingStatuses: state.bookingStatuses,
+        homeCurrency: state.homeCurrency,
+        travelers: state.travelers,
+        showMapLabels: state.showMapLabels
+      }));
+    } catch {
+      // ignore
+    }
+  }
+
+  function deepClone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toastBanner');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-visible');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2600);
+  }
+
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', state.theme);
+    const btn = document.getElementById('themeToggleBtn');
+    if (btn) btn.textContent = state.theme === 'dark' ? '☀️ 日間' : '🌙 夜間';
+    if (mapCtrl) mapCtrl.setTheme(state.theme);
+  }
+
+  function updateClocks() {
+    const meta = (state.trip && state.trip.meta) || {};
+    const destTz = meta.timezone || 'Asia/Tokyo';
+    const homeTz = meta.homeTimezone || 'Asia/Taipei';
+    const destTime = global.TravelServices.formatTimeInZone(destTz);
+    const homeTime = global.TravelServices.formatTimeInZone(homeTz);
+    const clockEl = document.getElementById('headerClockPill');
+    if (clockEl) {
+      const destShort = (meta.destination || '當地').split('・')[0];
+      clockEl.innerHTML = `<span class="clk-dest">🕒 ${global.TravelUI.esc(destShort)} <strong>${destTime}</strong></span><span class="clk-sep">|</span><span class="clk-home">本國 ${homeTime}</span>`;
+    }
+  }
+
+  function updateHeaderPills() {
+    const meta = (state.trip && state.trip.meta) || {};
+    const titleEl = document.getElementById('appTripTitle');
+    const subEl = document.getElementById('appTripSubtitle');
+    if (titleEl) titleEl.textContent = meta.title || '旅遊行程模板';
+    if (subEl) subEl.textContent = meta.subtitle || meta.destination || '';
+
+    // Map provider switcher
+    const appleBtn = document.getElementById('btnProviderApple');
+    const googleBtn = document.getElementById('btnProviderGoogle');
+    const osBadge = document.getElementById('mapOsBadge');
+    if (appleBtn) appleBtn.classList.toggle('is-active', state.mapProvider === 'apple');
+    if (googleBtn) googleBtn.classList.toggle('is-active', state.mapProvider === 'google');
+    if (osBadge) {
+      osBadge.textContent = state.mapProviderManual
+        ? '手動選擇'
+        : `依 ${deviceInfo.osLabel} 自動預設`;
+    }
+
+    // Quick FX pill (1-second auto-sync display)
+    const fxPill = document.getElementById('headerFxPill');
+    if (fxPill) {
+      const localCur = meta.localCurrency || 'JPY';
+      const homeCur = state.homeCurrency || meta.homeCurrency || 'TWD';
+      const rate = global.TravelUI.getRate(state);
+      const liveDot = state.fx && state.fx.isLive ? '<span class="live-dot" aria-hidden="true"></span>' : '🟡';
+      const syncClock = state.fx && state.fx.syncedAt ? ` <span class="fx-pill-time">${state.fx.syncedAt}</span>` : '';
+      fxPill.innerHTML = `${liveDot} 1 ${localCur} ≈ <strong>${rate.toFixed(rate < 1 ? 4 : 3)}</strong> ${homeCur}${syncClock}`;
+    }
+
+    // Map layer switcher (預設地圖 vs 衛星圖)
+    const defLayerBtn = document.getElementById('btnLayerDefault');
+    const satLayerBtn = document.getElementById('btnLayerSatellite');
+    if (defLayerBtn) defLayerBtn.classList.toggle('is-active', state.mapLayerType !== 'satellite');
+    if (satLayerBtn) satLayerBtn.classList.toggle('is-active', state.mapLayerType === 'satellite');
+
+    // Quick Weather pill for active day
+    const weatherPill = document.getElementById('headerWeatherPill');
+    if (weatherPill) {
+      const day = getActiveDay();
+      if (day && day.weatherCoords) {
+        const key = `${Number(day.weatherCoords.lat).toFixed(2)},${Number(day.weatherCoords.lng).toFixed(2)}`;
+        const w = state.weatherByKey[key];
+        if (w && w.current) {
+          const info = global.TravelServices.getWmoInfo(w.current.weather_code);
+          weatherPill.innerHTML = `${info.icon} ${global.TravelUI.esc(day.weatherCoords.name.split('（')[0])} <strong>${Math.round(w.current.temperature_2m)}°C</strong>`;
+        } else if (day.seasonalTempHint) {
+          weatherPill.innerHTML = `🌡️ ${global.TravelUI.esc(day.weatherCoords.name.split('（')[0])} ${day.seasonalTempHint.min}–${day.seasonalTempHint.max}°C`;
+        }
+      }
+    }
+
+    // Map toolbar state
+    const lblBtn = document.getElementById('btnMapLabels');
+    if (lblBtn) lblBtn.classList.toggle('is-active', state.showMapLabels);
+    const allBtn = document.getElementById('btnMapAllDays');
+    if (allBtn) allBtn.classList.toggle('is-active', state.showAllDaysOnMap);
+  }
+
+  function getActiveDay() {
+    const days = (state.trip && state.trip.days) || [];
+    return days.find((d) => d.dayNumber === state.activeDayNumber) || days[0];
+  }
+
+  function renderSidebar() {
+    const body = document.getElementById('sidebarContent');
+    if (!body) return;
+
+    // Update desktop nav active state
+    document.querySelectorAll('.desktop-tab-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.tab === state.activeDesktopTab);
+    });
+
+    if (state.activeDesktopTab === 'itinerary') {
+      body.innerHTML = global.TravelUI.renderItineraryPanel(state);
+    } else if (state.activeDesktopTab === 'info') {
+      body.innerHTML = global.TravelUI.renderInfoPanel(state);
+    } else if (state.activeDesktopTab === 'checklists') {
+      body.innerHTML = global.TravelUI.renderChecklistsPanel(state);
+    } else if (state.activeDesktopTab === 'budget') {
+      body.innerHTML = global.TravelUI.renderBudgetPanel(state);
+    }
+
+    const searchInput = document.getElementById('itinerarySearchInput');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        const pos = e.target.selectionStart;
+        state.searchQuery = e.target.value;
+        renderSidebar();
+        const reInput = document.getElementById('itinerarySearchInput');
+        if (reInput) {
+          reInput.focus();
+          try { reInput.setSelectionRange(pos, pos); } catch {}
+        }
+      });
+    }
+  }
+
+  function renderMapSideDrawerDom() {
+    const drawer = document.getElementById('mapSideDrawer');
+    const backdrop = document.getElementById('mapDrawerBackdrop');
+    const mapPane = document.querySelector('.map-pane');
+    if (!drawer) return;
+    const html = global.TravelUI.renderMapSideDrawer(state);
+    const hasContent = Boolean(html);
+    drawer.innerHTML = html;
+    drawer.classList.toggle('is-open', hasContent);
+    drawer.setAttribute('aria-hidden', hasContent ? 'false' : 'true');
+    if (backdrop) backdrop.classList.toggle('is-open', hasContent);
+    if (mapPane) mapPane.classList.toggle('has-drawer-open', hasContent);
+  }
+
+  function renderMapAndOverlay(fitBounds = true) {
+    const day = getActiveDay();
+    if (mapCtrl && day) {
+      mapCtrl.setProvider(state.mapProvider);
+      mapCtrl.setLayerType(state.mapLayerType);
+      mapCtrl.setShowLabels(state.showMapLabels);
+      mapCtrl.setShowAllDays(state.showAllDaysOnMap);
+      mapCtrl.renderDay(day, state.trip.days || [], {
+        selectedStopId: state.selectedStopId,
+        selectedLegIndex: state.selectedLegIndex,
+        fitBounds
+      });
+    }
+    renderMapSideDrawerDom();
+  }
+
+  function applyResponsiveTabLayout() {
+    const w = global.innerWidth || 1280;
+    const isMobile = w < 768;
+    const appShell = document.getElementById('appWorkspace');
+    if (!appShell) return;
+
+    appShell.classList.toggle('tablet-map-expanded', state.tabletMapExpanded);
+
+    const toggleTabletBtn = document.getElementById('btnTabletExpandMap');
+    if (toggleTabletBtn) {
+      toggleTabletBtn.textContent = state.tabletMapExpanded ? '📋 顯示行程面板' : '🗺️ 放大地圖';
+    }
+
+    if (isMobile) {
+      appShell.setAttribute('data-mobile-view', state.activeMobileTab);
+      document.querySelectorAll('.mobile-nav-btn').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.mobileTab === state.activeMobileTab);
+      });
+      // Map mobile tabs to sidebar content
+      if (state.activeMobileTab === 'itinerary') {
+        state.activeDesktopTab = 'itinerary';
+        renderSidebar();
+      } else if (state.activeMobileTab === 'info') {
+        state.activeDesktopTab = 'info';
+        renderSidebar();
+      } else if (state.activeMobileTab === 'tools') {
+        renderMobileToolsView();
+      }
+      if (state.activeMobileTab === 'map' && mapCtrl) {
+        requestAnimationFrame(() => {
+          mapCtrl.invalidateSize();
+          setTimeout(() => {
+            if (state.selectedStopId) {
+              mapCtrl.selectStop(state.selectedStopId, { pan: true });
+            } else {
+              mapCtrl.fitCurrentDay();
+            }
+          }, 160);
+        });
+      }
+    } else {
+      appShell.removeAttribute('data-mobile-view');
+      if (mapCtrl) mapCtrl.invalidateSize();
+    }
+  }
+
+  function renderMobileToolsView() {
+    const container = document.getElementById('mobileToolsPane');
+    if (!container) return;
+    const day = getActiveDay();
+    container.innerHTML = `
+      <div class="panel-scroll-inner mobile-tools-inner">
+        <h3 class="section-heading">🧰 旅遊即時工具箱</h3>
+        <div class="tools-quick-grid">
+          <button type="button" class="tool-tile" data-action="open-fx-modal">
+            <span class="tt-ico">💱</span>
+            <strong>即時換匯＆退稅</strong>
+            <small>即時匯率換算</small>
+          </button>
+          <button type="button" class="tool-tile" data-action="open-weather-modal">
+            <span class="tt-ico">🌤️</span>
+            <strong>當地即時天氣</strong>
+            <small>${day && day.weatherCoords ? global.TravelUI.esc(day.weatherCoords.name) : '查看預報'}</small>
+          </button>
+          <button type="button" class="tool-tile" data-action="open-ai-modal">
+            <span class="tt-ico">🤖</span>
+            <strong>AI 寫入／匯出行程</strong>
+            <small>支援貼上 JSON</small>
+          </button>
+          <button type="button" class="tool-tile" data-action="open-swap-modal">
+            <span class="tt-ico">⇄</span>
+            <strong>天氣彈性對調日</strong>
+            <small>1/13 富士山 ↔ 1/15 鎌倉</small>
+          </button>
+        </div>
+        <div class="tools-sub-tabs">
+          <button type="button" class="btn-sm primary" data-action="switch-mobile-tool-section" data-sec="checklists">🎫 行前訂位＆備案清單</button>
+          <button type="button" class="btn-sm" data-action="switch-mobile-tool-section" data-sec="budget">💰 花費預算總表</button>
+        </div>
+        <div id="mobileToolSubContent">
+          ${global.TravelUI.renderChecklistsPanel(state)}
+        </div>
+      </div>
+    `;
+  }
+
+  async function refreshWeatherForDay(day, force = false) {
+    if (!day || !day.weatherCoords) return;
+    const { lat, lng } = day.weatherCoords;
+    const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
+    const tz = (state.trip.meta && state.trip.meta.timezone) || 'auto';
+    const data = await global.TravelServices.fetchLocalWeather(lat, lng, tz, force);
+    state.weatherByKey[key] = data;
+    updateHeaderPills();
+    if (state.activeDesktopTab === 'itinerary') {
+      renderSidebar();
+    }
+  }
+
+  function updateLivePricesInDom() {
+    const meta = (state.trip && state.trip.meta) || {};
+    const homeCur = state.homeCurrency || meta.homeCurrency || 'TWD';
+    const rate = global.TravelUI.getRate(state);
+    if (!Number.isFinite(rate) || rate <= 0) return;
+
+    document.querySelectorAll('.cost-home[data-fx-min]').forEach((el) => {
+      const minV = Number(el.dataset.fxMin || 0);
+      const maxV = Number(el.dataset.fxMax || minV);
+      if (minV <= 0 && maxV <= 0) return;
+      const hMin = Math.round(minV * rate);
+      const hMax = Math.round(maxV * rate);
+      const formattedMin = global.TravelServices.formatCurrency(hMin, homeCur);
+      const text = hMin === hMax
+        ? `≈ ${formattedMin}`
+        : `≈ ${formattedMin}–${global.TravelServices.formatCurrency(hMax, homeCur).replace(/^[^\d]+/, '')}`;
+      el.textContent = el.textContent.startsWith('(') ? `(${text})` : text;
+    });
+  }
+
+  async function refreshFxRates(options = {}) {
+    const localCur = (state.trip.meta && state.trip.meta.localCurrency) || 'JPY';
+    const silent = Boolean(options && options.silent);
+    const prevRate = global.TravelUI.getRate(state);
+    state.fx = await global.TravelServices.fetchExchangeRates(localCur, { realtime: true });
+    const nextRate = global.TravelUI.getRate(state);
+
+    updateHeaderPills();
+    if (Math.abs(nextRate - prevRate) > 1e-8 || !silent) {
+      updateLivePricesInDom();
+    }
+    if (typeof activeFxModalUpdater === 'function') {
+      activeFxModalUpdater();
+    }
+  }
+
+  function startFxPolling() {
+    if (fxPollTimer) clearInterval(fxPollTimer);
+    refreshFxRates({ silent: false });
+    fxPollTimer = setInterval(() => {
+      if (!document.hidden) {
+        refreshFxRates({ silent: true });
+      }
+    }, 1000);
+  }
+
+  // ---------------- Modals ----------------
+  function openModal(title, bodyHtml) {
+    const modal = document.getElementById('appModal');
+    const titleEl = document.getElementById('appModalTitle');
+    const bodyEl = document.getElementById('appModalBody');
+    if (!modal || !titleEl || !bodyEl) return;
+    titleEl.textContent = title;
+    bodyEl.innerHTML = bodyHtml;
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeModal() {
+    activeFxModalUpdater = null;
+    const modal = document.getElementById('appModal');
+    if (!modal) return;
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  function openFxModal() {
+    const meta = (state.trip && state.trip.meta) || {};
+    const localCur = meta.localCurrency || 'JPY';
+    const homeCur = state.homeCurrency || meta.homeCurrency || 'TWD';
+    const currencies = Object.keys(global.TravelServices.CURRENCY_META);
+    const rate = global.TravelUI.getRate(state);
+    const syncedAt = (state.fx && state.fx.syncedAt) || '--:--:--';
+    const sourceText = (state.fx && state.fx.source) || '即時匯率（每秒自動抓取中）';
+
+    const opts = (selected) => currencies.map((c) =>
+      `<option value="${c}" ${c === selected ? 'selected' : ''}>${global.TravelServices.CURRENCY_META[c].name}</option>`
+    ).join('');
+
+    openModal('💱 即時換匯試算＆退稅計算機', `
+      <div class="fx-modal-wrap">
+        <div class="fx-status-bar">
+          <div>
+            <div class="fx-rate-big">1 ${localCur} = <strong id="fxRateNum">${rate.toFixed(rate < 1 ? 4 : 3)}</strong> <span id="fxHomeLbl">${homeCur}</span></div>
+            <div class="fx-source-sub" id="fxSourceSub">${global.TravelUI.esc(sourceText)}</div>
+          </div>
+          <div class="fx-live-badge" title="系統每秒自動向匯率伺服器更新">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span>每秒自動更新 · <strong id="fxSyncClock">${global.TravelUI.esc(syncedAt)}</strong></span>
+          </div>
+        </div>
+
+        <div class="fx-calc-grid">
+          <div class="fx-input-card">
+            <label>當地消費貨幣 (${localCur})</label>
+            <input type="number" id="fxLocalInput" value="10000" min="0" step="any" />
+            <div class="fx-quick-pills">
+              ${[100, 500, 1000, 3000, 5000, 10000, 30000].map((v) =>
+                `<button type="button" class="btn-xs fx-quick-btn" data-amt="${v}">${global.TravelServices.formatCurrency(v, localCur)}</button>`
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="fx-input-card">
+            <label>換算本國貨幣
+              <select id="fxHomeSelect">${opts(homeCur)}</select>
+            </label>
+            <input type="number" id="fxHomeInput" value="${Math.round(10000 * rate)}" min="0" step="any" />
+          </div>
+        </div>
+
+        <div class="fx-toggles">
+          <label class="fx-check">
+            <input type="checkbox" id="fxTaxFreeToggle" />
+            <span>🛍️ 試算日本免稅 10%（滿 ¥5,000 退稅約 ÷ 1.1）</span>
+          </label>
+          <label class="fx-check">
+            <input type="checkbox" id="fxCardFeeToggle" />
+            <span>💳 計入海外刷卡手續費 (+1.5%)</span>
+          </label>
+        </div>
+
+        <div class="fx-result-summary" id="fxResultSummary"></div>
+      </div>
+    `);
+
+    const localInput = document.getElementById('fxLocalInput');
+    const homeInput = document.getElementById('fxHomeInput');
+    const homeSelect = document.getElementById('fxHomeSelect');
+    const taxToggle = document.getElementById('fxTaxFreeToggle');
+    const feeToggle = document.getElementById('fxCardFeeToggle');
+    const summaryEl = document.getElementById('fxResultSummary');
+    let lastEdited = 'local';
+
+    const getEffectiveRate = () => {
+      const target = homeSelect.value;
+      if (target === localCur) return 1;
+      return (state.fx && state.fx.rates && state.fx.rates[target]) || rate;
+    };
+
+    const recalcFromLocal = () => {
+      const r = getEffectiveRate();
+      let amt = parseFloat(localInput.value) || 0;
+      if (taxToggle.checked && amt >= 5000) amt = amt / 1.1;
+      if (feeToggle.checked) amt = amt * 1.015;
+      const converted = amt * r;
+      if (document.activeElement !== homeInput) {
+        homeInput.value = homeSelect.value === 'JPY' || homeSelect.value === 'TWD' || homeSelect.value === 'KRW'
+          ? Math.round(converted)
+          : converted.toFixed(2);
+      }
+      summaryEl.innerHTML = `實際折合：<strong>${global.TravelServices.formatCurrency(amt, localCur)}</strong> = <strong>${global.TravelServices.formatCurrency(converted, homeSelect.value)}</strong>`;
+    };
+
+    const recalcFromHome = () => {
+      const r = getEffectiveRate();
+      const h = parseFloat(homeInput.value) || 0;
+      const l = r > 0 ? h / r : 0;
+      if (document.activeElement !== localInput) {
+        localInput.value = Math.round(l);
+      }
+      summaryEl.innerHTML = `約需當地幣別：<strong>${global.TravelServices.formatCurrency(l, localCur)}</strong>`;
+    };
+
+    localInput.addEventListener('input', () => { lastEdited = 'local'; recalcFromLocal(); });
+    homeInput.addEventListener('input', () => { lastEdited = 'home'; recalcFromHome(); });
+    taxToggle.addEventListener('change', recalcFromLocal);
+    feeToggle.addEventListener('change', recalcFromLocal);
+    homeSelect.addEventListener('change', () => {
+      state.homeCurrency = homeSelect.value;
+      persistState();
+      updateHeaderPills();
+      updateLivePricesInDom();
+      if (state.activeDesktopTab === 'budget') renderSidebar();
+      const r = getEffectiveRate();
+      document.getElementById('fxRateNum').textContent = r.toFixed(r < 1 ? 4 : 3);
+      document.getElementById('fxHomeLbl').textContent = state.homeCurrency;
+      recalcFromLocal();
+    });
+
+    document.querySelectorAll('.fx-quick-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        lastEdited = 'local';
+        localInput.value = b.dataset.amt;
+        recalcFromLocal();
+      });
+    });
+
+    activeFxModalUpdater = () => {
+      const rateEl = document.getElementById('fxRateNum');
+      const clockEl = document.getElementById('fxSyncClock');
+      const srcEl = document.getElementById('fxSourceSub');
+      if (!rateEl || !clockEl) {
+        activeFxModalUpdater = null;
+        return;
+      }
+      const r = getEffectiveRate();
+      rateEl.textContent = r.toFixed(r < 1 ? 4 : 3);
+      clockEl.textContent = (state.fx && state.fx.syncedAt) || '--:--:--';
+      if (srcEl && state.fx && state.fx.source) srcEl.textContent = state.fx.source;
+      if (lastEdited === 'home') recalcFromHome();
+      else recalcFromLocal();
+    };
+
+    recalcFromLocal();
+  }
+
+  function openWeatherModal() {
+    const day = getActiveDay();
+    if (!day) return;
+    const coords = day.weatherCoords || (state.trip.meta && state.trip.meta.defaultCenter);
+    const key = coords ? `${Number(coords.lat).toFixed(2)},${Number(coords.lng).toFixed(2)}` : '';
+    const w = state.weatherByKey[key];
+    const destTime = global.TravelServices.formatTimeInZone((state.trip.meta && state.trip.meta.timezone) || 'Asia/Tokyo');
+
+    let currentHtml = '<div class="empty-box">天氣資料載入中或離線中</div>';
+    let dailyHtml = '';
+
+    if (w && w.current) {
+      const info = global.TravelServices.getWmoInfo(w.current.weather_code);
+      currentHtml = `
+        <div class="w-hero">
+          <div class="w-hero-icon">${info.icon}</div>
+          <div>
+            <div class="w-hero-temp">${Math.round(w.current.temperature_2m)}°C <span>${global.TravelUI.esc(info.label)}</span></div>
+            <div class="w-hero-sub">體感 ${Math.round(w.current.apparent_temperature)}°C · 風速 ${w.current.wind_speed_10m} km/h · 當地時間 ${destTime}</div>
+          </div>
+          <button type="button" class="btn-sm" id="btnRefreshWeatherNow">🔄 更新</button>
+        </div>
+      `;
+
+      if (w.daily && Array.isArray(w.daily.time)) {
+        dailyHtml = `<div class="w-daily-grid">` + w.daily.time.map((dt, i) => {
+          const dInfo = global.TravelServices.getWmoInfo(w.daily.weather_code[i]);
+          const maxT = Math.round(w.daily.temperature_2m_max[i]);
+          const minT = Math.round(w.daily.temperature_2m_min[i]);
+          const pop = w.daily.precipitation_probability_max[i];
+          return `
+            <div class="w-day-col">
+              <div class="wd-dt">${dt.slice(5)}</div>
+              <div class="wd-ico">${dInfo.icon}</div>
+              <div class="wd-temp">${minT}° / ${maxT}°</div>
+              <div class="wd-pop">☔ ${pop ?? 0}%</div>
+            </div>
+          `;
+        }).join('') + `</div>`;
+      }
+    }
+
+    const hint = day.seasonalTempHint;
+    openModal(`🌤️ 當地即時天氣：${(coords && coords.name) || day.area}`, `
+      <div class="weather-modal-wrap">
+        <div class="w-loc-note">目前顯示 <strong>Day ${day.dayNumber}（${global.TravelUI.esc(day.dateLabel)}）</strong> 所在地區（${global.TravelUI.esc((coords && coords.name) || '')}）的即時天氣與未來 7 日預報（Open-Meteo）。</div>
+        ${currentHtml}
+        ${dailyHtml}
+        ${hint ? `
+          <div class="w-seasonal-box">
+            <strong>🧥 行程日期（${global.TravelUI.esc(day.dateLabel)}）穿衣與氣候參考：</strong>
+            <div>預估氣溫 ${hint.min}°C – ${hint.max}°C · 日落時間約 ${global.TravelUI.esc(day.sunsetTime || '16:50')}</div>
+            <p>${global.TravelUI.esc(hint.note)}</p>
+          </div>
+        ` : ''}
+      </div>
+    `);
+
+    const refBtn = document.getElementById('btnRefreshWeatherNow');
+    if (refBtn) {
+      refBtn.addEventListener('click', async () => {
+        await refreshWeatherForDay(day, true);
+        openWeatherModal();
+        showToast('已更新當地即時天氣');
+      });
+    }
+  }
+
+  function openTaxiCardModal(title, localName, localAddress, nearestStation) {
+    openModal('🚕 給司機／店員看（大字卡）', `
+      <div class="taxi-card-wrap">
+        <div class="taxi-card-hint">請將手機畫面橫拿或直接出示給計程車司機 / 路人 / 店員看</div>
+        <div class="taxi-big-box">
+          <div class="taxi-jp-name">${global.TravelUI.esc(localName || title)}</div>
+          <div class="taxi-jp-addr">${global.TravelUI.esc(localAddress || '（無當地地址）')}</div>
+          ${nearestStation ? `<div class="taxi-station">📍 ${global.TravelUI.esc(nearestStation)}</div>` : ''}
+        </div>
+        <div class="taxi-actions">
+          <button type="button" class="btn-sm primary" data-action="copy-text" data-text="${global.TravelUI.esc(localAddress || localName || title)}">📋 複製日文地址</button>
+        </div>
+      </div>
+    `);
+  }
+
+  function openGoogleEmbedModal(stop) {
+    if (!stop) return;
+    const q = encodeURIComponent(`${stop.lat},${stop.lng}`);
+    const gUrl = global.TravelServices.buildPlaceMapUrl('google', stop, state.mapLayerType);
+    const tFlag = state.mapLayerType === 'satellite' ? 'k' : 'm';
+    openModal(`🔍 Google 地圖預覽：${stop.title}`, `
+      <div class="gmap-embed-wrap">
+        <div class="gmap-mode-bar">
+          <span>顯示圖層：</span>
+          <button type="button" class="btn-xs ${tFlag === 'm' ? 'primary' : ''}" id="btnGmapEmbedDefault">🗺️ 預設地圖</button>
+          <button type="button" class="btn-xs ${tFlag === 'k' ? 'primary' : ''}" id="btnGmapEmbedSat">🛰️ 衛星圖</button>
+        </div>
+        <iframe
+          id="gmapEmbedFrame"
+          title="Google Maps Preview"
+          src="https://maps.google.com/maps?q=${q}&z=16&t=${tFlag}&output=embed"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+        ></iframe>
+        <div class="detail-actions">
+          <a class="btn-sm primary" href="${global.TravelUI.esc(gUrl)}" target="_blank" rel="noopener noreferrer">在 Google 地圖 App 完整開啟 ↗</a>
+        </div>
+      </div>
+    `);
+
+    const frame = document.getElementById('gmapEmbedFrame');
+    const bDef = document.getElementById('btnGmapEmbedDefault');
+    const bSat = document.getElementById('btnGmapEmbedSat');
+    bDef.addEventListener('click', () => {
+      frame.src = `https://maps.google.com/maps?q=${q}&z=16&t=m&output=embed`;
+      bDef.classList.add('primary');
+      bSat.classList.remove('primary');
+    });
+    bSat.addEventListener('click', () => {
+      frame.src = `https://maps.google.com/maps?q=${q}&z=16&t=k&output=embed`;
+      bSat.classList.add('primary');
+      bDef.classList.remove('primary');
+    });
+  }
+
+  function openSwapDaysModal() {
+    const days = state.trip.days || [];
+    const optionsHtml = days.map((d) =>
+      `<option value="${d.dayNumber}">Day ${d.dayNumber} · ${global.TravelUI.esc(d.dateLabel)}（${global.TravelUI.esc(d.weekday)}）— ${global.TravelUI.esc(d.title)}</option>`
+    ).join('');
+
+    openModal('⇄ 天氣／行程日對調工具', `
+      <div class="swap-modal-wrap">
+        <div class="swap-preset-card">
+          <div>
+            <strong>⛅ 行程備註推薦：1/13（富士山） ↔ 1/15（鎌倉・江之島）</strong>
+            <p>把大晴天留給富士山！一鍵對調後，兩天的地點、景點、交通路線與地圖標記會完整互換（原訂日期格子維持不變）。</p>
+          </div>
+          <button type="button" class="btn-sm primary" id="btnPresetSwapFuji">一鍵對調 Day 5 ↔ Day 7</button>
+        </div>
+
+        <hr class="modal-hr" />
+        <h4>自訂對調任意兩天</h4>
+        <div class="swap-select-grid">
+          <select id="swapDayA">${optionsHtml}</select>
+          <span class="swap-arrow">⇄</span>
+          <select id="swapDayB">${optionsHtml}</select>
+        </div>
+        <div class="detail-actions">
+          <button type="button" class="btn-sm primary" id="btnConfirmCustomSwap">執行對調</button>
+        </div>
+      </div>
+    `);
+
+    const selA = document.getElementById('swapDayA');
+    const selB = document.getElementById('swapDayB');
+    if (days.length >= 7) {
+      selA.value = '5';
+      selB.value = '7';
+    } else if (days.length >= 2) {
+      selA.value = '1';
+      selB.value = '2';
+    }
+
+    document.getElementById('btnPresetSwapFuji').addEventListener('click', () => {
+      swapTwoDays(5, 7);
+    });
+    document.getElementById('btnConfirmCustomSwap').addEventListener('click', () => {
+      swapTwoDays(Number(selA.value), Number(selB.value));
+    });
+  }
+
+  function swapTwoDays(dayNumA, dayNumB) {
+    const days = state.trip.days || [];
+    const dA = days.find((d) => d.dayNumber === dayNumA);
+    const dB = days.find((d) => d.dayNumber === dayNumB);
+    if (!dA || !dB || dayNumA === dayNumB) {
+      showToast('請選擇兩個不同的日期進行對調');
+      return;
+    }
+
+    const fields = ['title', 'area', 'weatherCoords', 'sunsetTime', 'seasonalTempHint', 'dayNotes', 'stops'];
+    fields.forEach((f) => {
+      const tmp = dA[f];
+      dA[f] = dB[f];
+      dB[f] = tmp;
+    });
+
+    state.selectedStopId = null;
+    state.selectedLegIndex = null;
+    persistState();
+    closeModal();
+    renderSidebar();
+    renderMapAndOverlay(true);
+    refreshWeatherForDay(getActiveDay());
+    showToast(`已完成 Day ${dayNumA} ↔ Day ${dayNumB} 行程內容對調！`);
+  }
+
+  function openAiImportModal() {
+    const savedListHtml = state.savedTrips.map((t) => {
+      const isCur = t.meta && t.meta.id === state.activeTripId;
+      return `
+        <div class="saved-trip-row ${isCur ? 'is-active' : ''}">
+          <div>
+            <strong>${global.TravelUI.esc((t.meta && t.meta.title) || '未命名行程')}</strong>
+            <small>${global.TravelUI.esc((t.meta && t.meta.subtitle) || '')} · ${(t.days || []).length} 天</small>
+          </div>
+          <div class="str-btns">
+            ${isCur ? '<span class="cur-tag">目前使用中</span>' : `<button type="button" class="btn-xs primary" data-action="switch-trip" data-trip-id="${global.TravelUI.esc(t.meta.id)}">切換</button>`}
+            ${state.savedTrips.length > 1 ? `<button type="button" class="btn-xs" data-action="delete-trip" data-trip-id="${global.TravelUI.esc(t.meta.id)}">刪除</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    openModal('🤖 AI 行程寫入＆多旅程管理', `
+      <div class="ai-modal-wrap">
+        <div class="ai-section">
+          <h4>1. 已儲存的旅遊行程（點擊可隨時切換）</h4>
+          <div class="saved-trips-list">${savedListHtml}</div>
+          <div class="detail-actions">
+            <button type="button" class="btn-sm" id="btnExportCurrentJson">⬇️ 匯出目前行程 JSON</button>
+            <button type="button" class="btn-sm" id="btnResetDefaultTrip">↺ 還原內建東京範例</button>
+          </div>
+        </div>
+
+        <hr class="modal-hr" />
+
+        <div class="ai-section">
+          <h4>2. 讓其他 AI 幫你轉換旅遊清單</h4>
+          <p class="ai-hint">複製下方「AI 專用提示詞」，連同你的 PDF / 文字 / Excel 旅遊清單貼給 ChatGPT、Claude 或 Gemini，AI 就會吐出本系統 100% 相容的 JSON。</p>
+          <button type="button" class="btn-sm primary" id="btnCopyAiPrompt">📋 一鍵複製給 AI 的提示詞模板</button>
+        </div>
+
+        <hr class="modal-hr" />
+
+        <div class="ai-section">
+          <h4>3. 匯入 AI 產生的行程 JSON</h4>
+          <div class="ai-upload-row">
+            <label class="btn-sm file-btn">
+              📂 選擇 .json 檔案匯入
+              <input type="file" id="aiJsonFileInput" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <textarea id="aiJsonTextarea" rows="7" placeholder="或直接在此貼上 AI 產生的完整 JSON 內容..."></textarea>
+          <div id="aiValidationMsg" class="ai-val-msg"></div>
+          <div class="detail-actions">
+            <button type="button" class="btn-sm primary" id="btnImportAiJson">✅ 驗證並載入此行程</button>
+          </div>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('btnCopyAiPrompt').addEventListener('click', () => {
+      const promptText = global.TravelServices.buildAiPromptTemplate(state.trip.meta);
+      copyToClipboard(promptText, '已複製 AI 提示詞模板！可直接貼給任何 AI 使用');
+    });
+
+    document.getElementById('btnExportCurrentJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state.trip, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(state.trip.meta && state.trip.meta.id) || 'trip'}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('已匯出 JSON 檔案');
+    });
+
+    document.getElementById('btnResetDefaultTrip').addEventListener('click', () => {
+      const def = deepClone(global.DEFAULT_TRIP_DATA);
+      const idx = state.savedTrips.findIndex((t) => t.meta && t.meta.id === def.meta.id);
+      if (idx >= 0) state.savedTrips[idx] = def;
+      else state.savedTrips.unshift(def);
+      state.trip = def;
+      state.activeTripId = def.meta.id;
+      state.activeDayNumber = 1;
+      state.selectedStopId = null;
+      state.selectedLegIndex = null;
+      persistState();
+      closeModal();
+      renderAll(true);
+      showToast('已還原內建東京 8 日範例行程');
+    });
+
+    document.getElementById('aiJsonFileInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('aiJsonTextarea').value = reader.result || '';
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    document.getElementById('btnImportAiJson').addEventListener('click', () => {
+      const raw = document.getElementById('aiJsonTextarea').value.trim();
+      const msgEl = document.getElementById('aiValidationMsg');
+      if (!raw) {
+        msgEl.innerHTML = '<span class="err">請先貼上 JSON 或選擇 .json 檔案</span>';
+        return;
+      }
+      // Strip optional markdown code fence if user copied ```json ... ```
+      const cleaned = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+      let parsed;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch (err) {
+        msgEl.innerHTML = `<span class="err">JSON 格式解析錯誤：${global.TravelUI.esc(err.message)}</span>`;
+        return;
+      }
+      const check = global.TravelServices.validateTripJson(parsed);
+      if (!check.valid) {
+        msgEl.innerHTML = `<div class="err">驗證失敗：<br>${check.errors.map((x) => `• ${global.TravelUI.esc(x)}`).join('<br>')}</div>`;
+        return;
+      }
+      if (!parsed.meta.id) parsed.meta.id = 'trip-' + Date.now();
+      const idx = state.savedTrips.findIndex((t) => t.meta && t.meta.id === parsed.meta.id);
+      if (idx >= 0) state.savedTrips[idx] = parsed;
+      else state.savedTrips.unshift(parsed);
+
+      state.trip = parsed;
+      state.activeTripId = parsed.meta.id;
+      state.activeDayNumber = parsed.days[0].dayNumber || 1;
+      state.selectedStopId = null;
+      state.selectedLegIndex = null;
+      state.expandedStops.clear();
+      state.expandedLegs.clear();
+      if (parsed.meta.homeCurrency) state.homeCurrency = parsed.meta.homeCurrency;
+      persistState();
+      closeModal();
+      renderAll(true);
+      refreshFxRates();
+      refreshWeatherForDay(getActiveDay());
+      showToast(`已成功載入行程「${parsed.meta.title}」！`);
+    });
+  }
+
+  function copyToClipboard(text, toastMsg = '已複製到剪貼簿') {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(toastMsg)).catch(() => fallbackCopy(text, toastMsg));
+    } else {
+      fallbackCopy(text, toastMsg);
+    }
+  }
+
+  function fallbackCopy(text, toastMsg) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch {}
+    document.body.removeChild(ta);
+    showToast(toastMsg);
+  }
+
+  function findStopById(stopId, dayNum) {
+    const days = state.trip.days || [];
+    if (dayNum) {
+      const d = days.find((x) => x.dayNumber === Number(dayNum));
+      if (d) {
+        const s = (d.stops || []).find((x) => x.id === stopId);
+        if (s) return { day: d, stop: s };
+      }
+    }
+    for (const d of days) {
+      const s = (d.stops || []).find((x) => x.id === stopId);
+      if (s) return { day: d, stop: s };
+    }
+    return null;
+  }
+
+  function handleActionClick(target) {
+    const action = target.dataset.action;
+    if (!action) return;
+
+    if (action === 'select-day') {
+      state.activeDayNumber = Number(target.dataset.day);
+      state.selectedStopId = null;
+      state.selectedLegIndex = null;
+      persistState();
+      renderSidebar();
+      renderMapAndOverlay(true);
+      refreshWeatherForDay(getActiveDay());
+      updateHeaderPills();
+    } else if (action === 'jump-to-day') {
+      state.activeDayNumber = Number(target.dataset.day);
+      state.activeDesktopTab = 'itinerary';
+      state.activeMobileTab = 'itinerary';
+      state.selectedStopId = null;
+      state.selectedLegIndex = null;
+      persistState();
+      renderAll(true);
+      refreshWeatherForDay(getActiveDay());
+    } else if (action === 'set-view-mode') {
+      state.viewMode = target.dataset.mode;
+      renderSidebar();
+    } else if (action === 'set-tag-filter') {
+      state.activeTagFilter = target.dataset.tag;
+      renderSidebar();
+    } else if (action === 'set-food-scope') {
+      state.foodScopeAllDays = target.dataset.all === 'true';
+      renderSidebar();
+    } else if (action === 'toggle-stop') {
+      const id = target.dataset.stopId;
+      if (state.expandedStops.has(id)) state.expandedStops.delete(id);
+      else state.expandedStops.add(id);
+      renderSidebar();
+    } else if (action === 'toggle-done') {
+      const id = target.dataset.stopId;
+      if (state.completedStops.has(id)) state.completedStops.delete(id);
+      else state.completedStops.add(id);
+      persistState();
+      renderSidebar();
+      renderMapSideDrawerDom();
+    } else if (action === 'toggle-leg') {
+      const key = target.dataset.legKey;
+      if (state.expandedLegs.has(key)) state.expandedLegs.delete(key);
+      else state.expandedLegs.add(key);
+      renderSidebar();
+    } else if (action === 'expand-all-day') {
+      const d = getActiveDay();
+      if (d) {
+        (d.stops || []).forEach((s, idx) => {
+          state.expandedStops.add(s.id);
+          if (idx > 0 && s.transitFromPrev) {
+            state.expandedLegs.add(`${d.stops[idx - 1].id}__${s.id}`);
+          }
+        });
+      }
+      renderSidebar();
+    } else if (action === 'collapse-all-day') {
+      state.expandedStops.clear();
+      state.expandedLegs.clear();
+      renderSidebar();
+    } else if (action === 'locate-stop' || action === 'select-stop') {
+      const stopId = target.dataset.stopId;
+      if (!stopId) return;
+      const found = findStopById(stopId, target.dataset.day);
+      if (found) {
+        const dayChanged = found.day.dayNumber !== state.activeDayNumber;
+        state.activeDayNumber = found.day.dayNumber;
+        state.selectedStopId = stopId;
+        state.selectedLegIndex = null;
+        if (global.innerWidth < 768) {
+          state.activeMobileTab = 'map';
+          applyResponsiveTabLayout();
+        }
+        if (dayChanged) {
+          renderSidebar();
+          renderMapAndOverlay(false);
+        } else {
+          renderMapSideDrawerDom();
+        }
+        if (mapCtrl) {
+          mapCtrl.invalidateSize();
+          setTimeout(() => mapCtrl.selectStop(stopId, { pan: true }), 130);
+        }
+        renderSidebar();
+      }
+    } else if (action === 'locate-leg') {
+      const legIndex = Number(target.dataset.legIndex);
+      state.selectedLegIndex = legIndex;
+      state.selectedStopId = null;
+      if (global.innerWidth < 768) {
+        state.activeMobileTab = 'map';
+        applyResponsiveTabLayout();
+      }
+      renderMapSideDrawerDom();
+      if (mapCtrl) {
+        mapCtrl.invalidateSize();
+        setTimeout(() => mapCtrl.selectLeg(legIndex), 130);
+      }
+    } else if (action === 'close-map-overlay') {
+      state.selectedStopId = null;
+      state.selectedLegIndex = null;
+      renderMapAndOverlay(false);
+    } else if (action === 'focus-point') {
+      const lat = Number(target.dataset.lat);
+      const lng = Number(target.dataset.lng);
+      const label = target.dataset.label || '';
+      if (global.innerWidth < 768) {
+        state.activeMobileTab = 'map';
+        applyResponsiveTabLayout();
+      }
+      if (mapCtrl) {
+        mapCtrl.invalidateSize();
+        setTimeout(() => mapCtrl.focusArbitraryPoint(lat, lng, label), 130);
+      }
+    } else if (action === 'copy-text') {
+      copyToClipboard(target.dataset.text || '');
+    } else if (action === 'show-taxi-card') {
+      const found = findStopById(target.dataset.stopId, target.dataset.day);
+      if (found) {
+        openTaxiCardModal(found.stop.title, found.stop.localName, found.stop.localAddress || found.stop.address, found.stop.area);
+      }
+    } else if (action === 'show-hotel-taxi-card') {
+      const h = (state.trip.accommodations && state.trip.accommodations[0]) || null;
+      if (h) openTaxiCardModal(h.name, h.localName, h.localAddress || h.address, h.nearestStation);
+    } else if (action === 'open-google-embed') {
+      const found = findStopById(target.dataset.stopId, target.dataset.day);
+      if (found) openGoogleEmbedModal(found.stop);
+    } else if (action === 'cycle-booking-status') {
+      const id = target.dataset.bookingId;
+      const order = ['pending', 'open', 'booked'];
+      const bk = (state.trip.bookingsChecklist || []).find((x) => x.id === id);
+      const cur = state.bookingStatuses[id] || (bk && bk.status) || 'pending';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      state.bookingStatuses[id] = next;
+      persistState();
+      if (state.activeMobileTab === 'tools') renderMobileToolsView();
+      else renderSidebar();
+    } else if (action === 'change-travelers') {
+      const delta = Number(target.dataset.delta);
+      state.travelers = Math.max(1, (state.travelers || 1) + delta);
+      persistState();
+      if (state.activeMobileTab === 'tools') {
+        const sub = document.getElementById('mobileToolSubContent');
+        if (sub) sub.innerHTML = global.TravelUI.renderBudgetPanel(state);
+      } else {
+        renderSidebar();
+      }
+    } else if (action === 'switch-mobile-tool-section') {
+      const sec = target.dataset.sec;
+      const sub = document.getElementById('mobileToolSubContent');
+      if (sub) {
+        sub.innerHTML = sec === 'budget'
+          ? global.TravelUI.renderBudgetPanel(state)
+          : global.TravelUI.renderChecklistsPanel(state);
+      }
+    } else if (action === 'open-fx-modal') {
+      openFxModal();
+    } else if (action === 'open-weather-modal') {
+      openWeatherModal();
+    } else if (action === 'open-swap-modal') {
+      openSwapDaysModal();
+    } else if (action === 'open-ai-modal') {
+      openAiImportModal();
+    } else if (action === 'switch-trip') {
+      const id = target.dataset.tripId;
+      const found = state.savedTrips.find((t) => t.meta && t.meta.id === id);
+      if (found) {
+        state.trip = found;
+        state.activeTripId = id;
+        state.activeDayNumber = found.days[0].dayNumber || 1;
+        state.selectedStopId = null;
+        state.selectedLegIndex = null;
+        persistState();
+        closeModal();
+        renderAll(true);
+        refreshFxRates();
+        refreshWeatherForDay(getActiveDay());
+        showToast(`已切換至「${found.meta.title}」`);
+      }
+    } else if (action === 'delete-trip') {
+      const id = target.dataset.tripId;
+      state.savedTrips = state.savedTrips.filter((t) => !(t.meta && t.meta.id === id));
+      if (state.activeTripId === id && state.savedTrips.length > 0) {
+        state.trip = state.savedTrips[0];
+        state.activeTripId = state.trip.meta.id;
+        state.activeDayNumber = state.trip.days[0].dayNumber || 1;
+      }
+      persistState();
+      openAiImportModal();
+      renderAll(true);
+    }
+  }
+
+  function bindEvents() {
+    // Global click delegation
+    document.addEventListener('click', (e) => {
+      const actionEl = e.target.closest('[data-action]');
+      if (actionEl) {
+        if (actionEl.dataset.action === 'toggle-done') {
+          e.stopPropagation();
+        }
+        handleActionClick(actionEl);
+      }
+    });
+
+    // Desktop sidebar tabs
+    document.querySelectorAll('.desktop-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeDesktopTab = btn.dataset.tab;
+        renderSidebar();
+      });
+    });
+
+    // Mobile bottom tabs
+    document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeMobileTab = btn.dataset.mobileTab;
+        applyResponsiveTabLayout();
+      });
+    });
+
+    // Map Provider switcher
+    document.getElementById('btnProviderApple').addEventListener('click', () => {
+      state.mapProvider = 'apple';
+      state.mapProviderManual = true;
+      persistState();
+      updateHeaderPills();
+      renderSidebar();
+      renderMapAndOverlay(false);
+      showToast('已切換為 Apple 地圖模式');
+    });
+
+    document.getElementById('btnProviderGoogle').addEventListener('click', () => {
+      state.mapProvider = 'google';
+      state.mapProviderManual = true;
+      persistState();
+      updateHeaderPills();
+      renderSidebar();
+      renderMapAndOverlay(false);
+      showToast('已切換為 Google 地圖模式');
+    });
+
+    // Theme toggle
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      persistState();
+      applyTheme();
+    });
+
+    // Map toolbar controls
+    document.getElementById('btnMapFit').addEventListener('click', () => {
+      if (mapCtrl) mapCtrl.fitCurrentDay();
+    });
+
+    document.getElementById('btnMapLabels').addEventListener('click', () => {
+      state.showMapLabels = !state.showMapLabels;
+      persistState();
+      updateHeaderPills();
+      renderMapAndOverlay(false);
+    });
+
+    document.getElementById('btnMapAllDays').addEventListener('click', () => {
+      state.showAllDaysOnMap = !state.showAllDaysOnMap;
+      updateHeaderPills();
+      renderMapAndOverlay(false);
+    });
+
+    document.getElementById('btnTabletExpandMap').addEventListener('click', () => {
+      state.tabletMapExpanded = !state.tabletMapExpanded;
+      applyResponsiveTabLayout();
+    });
+
+    // Map layer switcher (預設地圖 vs 衛星圖)
+    document.getElementById('btnLayerDefault').addEventListener('click', () => {
+      state.mapLayerType = 'default';
+      persistState();
+      updateHeaderPills();
+      if (mapCtrl) mapCtrl.setLayerType('default');
+      renderMapSideDrawerDom();
+      showToast('已切換為預設標準地圖');
+    });
+
+    document.getElementById('btnLayerSatellite').addEventListener('click', () => {
+      state.mapLayerType = 'satellite';
+      persistState();
+      updateHeaderPills();
+      if (mapCtrl) mapCtrl.setLayerType('satellite');
+      renderMapSideDrawerDom();
+      showToast('已切換為衛星地圖');
+    });
+
+    const drawerBackdrop = document.getElementById('mapDrawerBackdrop');
+    if (drawerBackdrop) {
+      drawerBackdrop.addEventListener('click', () => {
+        state.selectedStopId = null;
+        state.selectedLegIndex = null;
+        renderMapSideDrawerDom();
+      });
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        refreshFxRates({ silent: false });
+      }
+    });
+
+    // Modal close handlers
+    document.getElementById('appModalClose').addEventListener('click', closeModal);
+    document.getElementById('appModal').addEventListener('click', (e) => {
+      if (e.target.id === 'appModal') closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeModal();
+    });
+
+    // Resize listener
+    window.addEventListener('resize', () => {
+      applyResponsiveTabLayout();
+    });
+  }
+
+  function renderAll(fitBounds = true) {
+    updateHeaderPills();
+    updateClocks();
+    renderSidebar();
+    renderMapAndOverlay(fitBounds);
+    applyResponsiveTabLayout();
+  }
+
+  function init() {
+    loadPersistedState();
+    applyTheme();
+
+    const center = (state.trip.meta && state.trip.meta.defaultCenter) || { lat: 35.6938, lng: 139.776, zoom: 12 };
+    mapCtrl = new global.TripMapController('tripMapCanvas', {
+      onSelectStop: (stopId) => {
+        state.selectedStopId = stopId;
+        state.selectedLegIndex = null;
+        renderMapSideDrawerDom();
+      },
+      onSelectLeg: (legIndex) => {
+        state.selectedLegIndex = legIndex;
+        state.selectedStopId = null;
+        renderMapSideDrawerDom();
+      },
+      onSelectOtherDayStop: (dayNumber, stopId) => {
+        state.activeDayNumber = dayNumber;
+        state.selectedStopId = stopId;
+        state.selectedLegIndex = null;
+        renderSidebar();
+        renderMapAndOverlay(false);
+        updateHeaderPills();
+        if (mapCtrl) mapCtrl.selectStop(stopId, { pan: true });
+      }
+    });
+    mapCtrl.init(center);
+    mapCtrl.setTheme(state.theme);
+    mapCtrl.setLayerType(state.mapLayerType);
+
+    bindEvents();
+    renderAll(true);
+
+    // Live updates: 1-second automatic FX rate sync + 30-second clocks + weather
+    setInterval(updateClocks, 30000);
+    startFxPolling();
+    refreshWeatherForDay(getActiveDay());
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})(window);

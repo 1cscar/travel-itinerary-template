@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://travel-template.local/schema/trip.schema.json",
+  "title": "Travel Itinerary Template Schema",
+  "description": "AI-friendly travel itinerary schema supporting flights, accommodations, multi-day timelines, transit legs, live currency & weather coordinates, bookings checklist, and unscheduled backup spots.",
+  "type": "object",
+  "required": ["meta", "days"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["id", "title", "destination", "timezone", "localCurrency", "homeCurrency"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "destination": { "type": "string" },
+        "country": { "type": "string" },
+        "timezone": { "type": "string", "description": "IANA timezone e.g. Asia/Tokyo" },
+        "homeTimezone": { "type": "string", "default": "Asia/Taipei" },
+        "localCurrency": { "type": "string", "description": "ISO 4217 currency code e.g. JPY" },
+        "homeCurrency": { "type": "string", "default": "TWD" },
+        "startDate": { "type": "string", "description": "YYYY-MM-DD" },
+        "endDate": { "type": "string", "description": "YYYY-MM-DD" },
+        "travelers": { "type": "integer", "minimum": 1, "default": 1 },
+        "defaultCenter": {
+          "type": "object",
+          "required": ["lat", "lng", "zoom"],
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "zoom": { "type": "integer" }
+          }
+        },
+        "icCard": { "type": "string" },
+        "generalNotes": { "type": "array", "items": { "type": "string" } },
+        "emergencyInfo": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "value": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "flights": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["direction", "date", "departureAirport", "arrivalAirport"],
+        "properties": {
+          "id": { "type": "string" },
+          "direction": { "type": "string", "enum": ["outbound", "return", "internal"] },
+          "date": { "type": "string" },
+          "dateLabel": { "type": "string" },
+          "airline": { "type": "string" },
+          "flightNumber": { "type": "string" },
+          "departureAirport": { "type": "string" },
+          "departureCode": { "type": "string" },
+          "departureTime": { "type": "string" },
+          "departureTerminal": { "type": "string" },
+          "arrivalAirport": { "type": "string" },
+          "arrivalCode": { "type": "string" },
+          "arrivalTime": { "type": "string" },
+          "arrivalTerminal": { "type": "string" },
+          "checkInNote": { "type": "string" },
+          "bookingRef": { "type": "string" },
+          "baggageNote": { "type": "string" },
+          "costLocal": { "type": "number" }
+        }
+      }
+    },
+    "accommodations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "address", "lat", "lng"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "localName": { "type": "string" },
+          "address": { "type": "string" },
+          "localAddress": { "type": "string" },
+          "lat": { "type": "number" },
+          "lng": { "type": "number" },
+          "checkInDate": { "type": "string" },
+          "checkInTime": { "type": "string" },
+          "checkOutDate": { "type": "string" },
+          "checkOutTime": { "type": "string" },
+          "nearestStation": { "type": "string" },
+          "bookingRef": { "type": "string" },
+          "notes": { "type": "array", "items": { "type": "string" } },
+          "costLocalTotal": { "type": "number" },
+          "nights": { "type": "integer" }
+        }
+      }
+    },
+    "days": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["dayNumber", "dateLabel", "title", "stops"],
+        "properties": {
+          "dayNumber": { "type": "integer" },
+          "date": { "type": "string" },
+          "dateLabel": { "type": "string" },
+          "weekday": { "type": "string" },
+          "title": { "type": "string" },
+          "area": { "type": "string" },
+          "weatherCoords": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "lat": { "type": "number" },
+              "lng": { "type": "number" }
+            }
+          },
+          "sunsetTime": { "type": "string" },
+          "seasonalTempHint": {
+            "type": "object",
+            "properties": {
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "note": { "type": "string" }
+            }
+          },
+          "swappableWithDay": {
+            "type": "object",
+            "properties": {
+              "dayNumber": { "type": "integer" },
+              "reason": { "type": "string" }
+            }
+          },
+          "dayNotes": { "type": "array", "items": { "type": "string" } },
+          "stops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "time", "title", "category", "lat", "lng"],
+              "properties": {
+                "id": { "type": "string" },
+                "time": { "type": "string" },
+                "endTime": { "type": "string" },
+                "title": { "type": "string" },
+                "localName": { "type": "string" },
+                "category": {
+                  "type": "string",
+                  "enum": ["flight", "hotel", "sight", "food", "shopping", "transport", "activity"]
+                },
+                "area": { "type": "string" },
+                "address": { "type": "string" },
+                "localAddress": { "type": "string" },
+                "lat": { "type": "number" },
+                "lng": { "type": "number" },
+                "durationMins": { "type": "integer" },
+                "openingHours": { "type": "string" },
+                "closedDays": { "type": "string" },
+                "costLocalMin": { "type": "number" },
+                "costLocalMax": { "type": "number" },
+                "costDisplay": { "type": "string" },
+                "costCategory": {
+                  "type": "string",
+                  "enum": ["transport", "food", "ticket", "shopping", "hotel", "other"]
+                },
+                "tags": { "type": "array", "items": { "type": "string" } },
+                "notes": { "type": "string" },
+                "bookingUrl": { "type": "string" },
+                "backupOption": {
+                  "type": "object",
+                  "properties": {
+                    "title": { "type": "string" },
+                    "note": { "type": "string" },
+                    "lat": { "type": "number" },
+                    "lng": { "type": "number" },
+                    "area": { "type": "string" }
+                  }
+                },
+                "transitFromPrev": {
+                  "type": "object",
+                  "properties": {
+                    "mode": { "type": "string", "enum": ["train", "subway", "walk", "bus", "taxi", "ferry", "mixed"] },
+                    "summary": { "type": "string" },
+                    "details": { "type": "string" },
+                    "alternatives": { "type": "string" },
+                    "rideMins": { "type": "integer" },
+                    "walkMins": { "type": "integer" },
+                    "totalMinsText": { "type": "string" },
+                    "fareLocal": { "type": "number" },
+                    "fareDisplay": { "type": "string" },
+                    "icCard": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bookingsChecklist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "date": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "open", "booked"] },
+          "openTimeNote": { "type": "string" },
+          "detail": { "type": "string" },
+          "link": { "type": "string" },
+          "relatedDay": { "type": "integer" }
+        }
+      }
+    },
+    "unscheduledSpots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "area": { "type": "string" },
+          "reason": { "type": "string" },
+          "replacementFor": { "type": "string" },
+          "lat": { "type": "number" },
+          "lng": { "type": "number" },
+          "notes": { "type": "string" }
+        }
+      }
+    }
+  }
+}
