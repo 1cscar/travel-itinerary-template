@@ -44,23 +44,42 @@
     }`;
   }
 
+  function renderDayRibbonHtml(state) {
+    const trip = state.trip || {};
+    const days = trip.days || [];
+    const activeDay = days.find((d) => d.dayNumber === state.activeDayNumber) || days[0];
+    if (!activeDay) return '';
+    return days.map((d) => {
+      const isActive = d.dayNumber === activeDay.dayNumber;
+      const isSwappable = Boolean(d.swappableWithDay);
+      return `
+        <button type="button" class="day-pill ${isActive ? 'is-active' : ''}" data-action="select-day" data-day="${d.dayNumber}">
+          <span class="dp-top">D${d.dayNumber}${isSwappable ? ' ⛅' : ''}</span>
+          <span class="dp-date">${esc(d.dateLabel)}</span>
+          <span class="dp-wd">(${esc((d.weekday || '').split('・')[0])})</span>
+        </button>
+      `;
+    }).join('');
+  }
+
   function renderDayHeaderBanner(day, state) {
     const swap = day.swappableWithDay;
     const swapHtml = swap
       ? `<div class="day-swap-banner">
-          <div class="day-swap-text">
-            <span>⛅ <strong>天氣彈性日：</strong>${esc(swap.reason)}</span>
-          </div>
+          <span>⛅ 晴天優先給富士山（可與 D${swap.dayNumber} 對調）</span>
           <button type="button" class="btn-chip accent" data-action="open-swap-modal">
-            ⇄ 與第 ${swap.dayNumber} 天對調
+            ⇄ 對調 D${swap.dayNumber}
           </button>
         </div>`
       : '';
 
     const notesHtml = (day.dayNotes && day.dayNotes.length)
-      ? `<div class="day-notes-box">
-          ${day.dayNotes.map((n) => `<div class="day-note-line">💡 ${esc(n)}</div>`).join('')}
-        </div>`
+      ? `<details class="day-notes-toggle">
+          <summary>💡 當日重點提醒（${day.dayNotes.length}）</summary>
+          <div class="day-notes-box">
+            ${day.dayNotes.map((n) => `<div class="day-note-line">• ${esc(n)}</div>`).join('')}
+          </div>
+        </details>`
       : '';
 
     const weatherSummary = renderInlineWeatherStrip(day, state);
@@ -71,7 +90,7 @@
           <div>
             <div class="day-hero-badge">Day ${day.dayNumber} · ${esc(day.dateLabel)}（${esc(day.weekday || '')}）</div>
             <h2 class="day-hero-title">${esc(day.title)}</h2>
-            <div class="day-hero-area">📍 ${esc(day.area || '')} ${day.sunsetTime ? `· 🌇 日落約 ${esc(day.sunsetTime)}` : ''}</div>
+            <div class="day-hero-area">📍 ${esc(day.area || '')}${day.sunsetTime ? ` · 🌇 ${esc(day.sunsetTime)}` : ''}</div>
           </div>
           ${weatherSummary}
         </div>
@@ -125,7 +144,7 @@
       transitRowHtml = renderTransitConnector(stop.transitFromPrev, prevStop, stop, legIndex, state);
     }
 
-    const tagsHtml = (stop.tags || []).slice(0, 4).map((t) => {
+    const tagsHtml = (stop.tags || []).slice(0, 2).map((t) => {
       const warn = /現金|訂位|護照|休|排隊|開賣|搶/.test(t);
       return `<span class="tag-pill ${warn ? 'is-warn' : ''}">${esc(t)}</span>`;
     }).join('');
@@ -183,16 +202,16 @@
         ${backupHtml}
         <div class="detail-actions">
           <button type="button" class="btn-sm primary" data-action="locate-stop" data-stop-id="${esc(stop.id)}" data-day="${day.dayNumber}">
-            📍 地圖定位
+            📍 地圖
           </button>
           <a class="btn-sm" href="${esc(placeUrl)}" target="_blank" rel="noopener noreferrer">
-            🧭 ${esc(providerLabel)}
+            🧭 導航
           </a>
           <button type="button" class="btn-sm" data-action="show-taxi-card" data-stop-id="${esc(stop.id)}" data-day="${day.dayNumber}">
-            🚕 給司機看大字卡
+            🚕 大字卡
           </button>
           <button type="button" class="btn-sm" data-action="open-google-embed" data-stop-id="${esc(stop.id)}" data-day="${day.dayNumber}">
-            🔍 Google 實景窗
+            🔍 Google
           </button>
         </div>
       </div>
@@ -269,25 +288,15 @@
     if (!activeDay) return '<div class="empty-box">尚無行程資料</div>';
 
     // Day Ribbon
-    const dayRibbonHtml = days.map((d) => {
-      const isActive = d.dayNumber === activeDay.dayNumber;
-      const isSwappable = Boolean(d.swappableWithDay);
-      return `
-        <button type="button" class="day-pill ${isActive ? 'is-active' : ''}" data-action="select-day" data-day="${d.dayNumber}">
-          <span class="dp-top">D${d.dayNumber} ${isSwappable ? '⛅' : ''}</span>
-          <span class="dp-date">${esc(d.dateLabel)}</span>
-          <span class="dp-wd">(${esc(d.weekday || '')})</span>
-        </button>
-      `;
-    }).join('');
+    const dayRibbonHtml = renderDayRibbonHtml(state);
 
     // Group/Sort mode bar
     const sortModes = [
       { id: 'timeline', label: '⏱️ 時間線' },
-      { id: 'area', label: '📍 依區域地點' },
-      { id: 'transit', label: '🚆 交通轉乘' },
-      { id: 'food', label: '🍽️ 餐廳美食' },
-      { id: 'category', label: '🏷️ 依類別' }
+      { id: 'area', label: '📍 區域' },
+      { id: 'transit', label: '🚆 交通' },
+      { id: 'food', label: '🍽️ 餐廳' },
+      { id: 'category', label: '🏷️ 類別' }
     ];
     const sortBarHtml = sortModes.map((m) => `
       <button type="button" class="sort-chip ${state.viewMode === m.id ? 'is-active' : ''}" data-action="set-view-mode" data-mode="${m.id}">
@@ -421,11 +430,11 @@
         <div class="search-filter-row">
           <div class="search-box">
             <span class="search-ico">🔎</span>
-            <input type="search" id="itinerarySearchInput" placeholder="搜尋景點、餐廳、車站、關鍵字..." value="${esc(state.searchQuery)}" />
+            <input type="search" id="itinerarySearchInput" placeholder="搜尋景點、餐廳..." value="${esc(state.searchQuery)}" />
           </div>
           <div class="expand-collapse-btns">
-            <button type="button" class="btn-xs" data-action="expand-all-day">全部展開</button>
-            <button type="button" class="btn-xs" data-action="collapse-all-day">全部收合</button>
+            <button type="button" class="btn-xs" data-action="expand-all-day">展開</button>
+            <button type="button" class="btn-xs" data-action="collapse-all-day">收合</button>
           </div>
         </div>
         <div class="filter-bar">${tagBarHtml}</div>
@@ -790,7 +799,7 @@
           <div class="msd-inner">
             <div class="msd-header">
               <span class="mfc-badge" style="background:${cat.color}">
-                D${activeDay.dayNumber} · 第 ${idx + 1}/${stops.length} 站 · ${esc(stop.time)}
+                D${activeDay.dayNumber} · ${idx + 1}/${stops.length} · ${esc(stop.time)}
               </span>
               <div class="mfc-stepper">
                 <button type="button" ${!prevStop ? 'disabled' : ''} data-action="select-stop" data-stop-id="${prevStop ? esc(prevStop.id) : ''}" title="上一站">◀</button>
@@ -803,7 +812,7 @@
               <div class="msd-title-row">
                 <h3 class="msd-title">${cat.icon} ${esc(stop.title)}</h3>
                 <button type="button" class="msd-done-btn ${isDone ? 'is-done' : ''}" data-action="toggle-done" data-stop-id="${esc(stop.id)}">
-                  ${isDone ? '✓ 已完成' : '○ 標記完成'}
+                  ${isDone ? '✓ 已完成' : '完成'}
                 </button>
               </div>
               ${stop.localName ? `<div class="msd-local-name">${esc(stop.localName)}</div>` : ''}
@@ -818,20 +827,20 @@
               ${prevTransitHtml}
 
               <div class="msd-info-list">
-                ${stop.address ? `<div class="detail-row"><span class="dl">地址</span><span class="dv">${esc(stop.address)} <button type="button" class="btn-inline-copy" data-action="copy-text" data-text="${esc(stop.localAddress || stop.address)}">複製日文</button></span></div>` : ''}
-                ${stop.openingHours ? `<div class="detail-row"><span class="dl">營業時間</span><span class="dv">${esc(stop.openingHours)}${stop.closedDays ? `（公休：${esc(stop.closedDays)}）` : ''}</span></div>` : ''}
-                ${stop.costDisplay ? `<div class="detail-row"><span class="dl">預估花費</span><span class="dv">${esc(stop.costDisplay)}</span></div>` : ''}
+                ${stop.address ? `<div class="detail-row"><span class="dl">地址</span><span class="dv">${esc(stop.address)} <button type="button" class="btn-inline-copy" data-action="copy-text" data-text="${esc(stop.localAddress || stop.address)}">複製</button></span></div>` : ''}
+                ${stop.openingHours ? `<div class="detail-row"><span class="dl">時間</span><span class="dv">${esc(stop.openingHours)}${stop.closedDays ? `（休：${esc(stop.closedDays)}）` : ''}</span></div>` : ''}
+                ${stop.costDisplay ? `<div class="detail-row"><span class="dl">花費</span><span class="dv">${esc(stop.costDisplay)}</span></div>` : ''}
               </div>
 
-              ${stop.notes ? `<div class="msd-section"><div class="msd-label">行程攻略與備註</div><div class="detail-notes">${esc(stop.notes)}</div></div>` : ''}
+              ${stop.notes ? `<div class="msd-section"><div class="msd-label">重點備註</div><div class="detail-notes">${esc(stop.notes)}</div></div>` : ''}
 
               ${backupHtml}
               ${nextLegHtml}
 
               <div class="msd-actions-grid">
-                <a class="btn-sm primary" href="${esc(placeUrl)}" target="_blank" rel="noopener noreferrer">🧭 ${esc(providerLabel)}導航</a>
-                <button type="button" class="btn-sm" data-action="show-taxi-card" data-stop-id="${esc(stop.id)}" data-day="${activeDay.dayNumber}">🚕 司機大字卡</button>
-                <button type="button" class="btn-sm" data-action="open-google-embed" data-stop-id="${esc(stop.id)}" data-day="${activeDay.dayNumber}">🔍 Google 地圖窗</button>
+                <a class="btn-sm primary" href="${esc(placeUrl)}" target="_blank" rel="noopener noreferrer">🧭 ${esc(provider === 'apple' ? 'Apple' : 'Google')} 導航</a>
+                <button type="button" class="btn-sm" data-action="show-taxi-card" data-stop-id="${esc(stop.id)}" data-day="${activeDay.dayNumber}">🚕 大字卡</button>
+                <button type="button" class="btn-sm" data-action="open-google-embed" data-stop-id="${esc(stop.id)}" data-day="${activeDay.dayNumber}">🔍 Google</button>
               </div>
             </div>
           </div>
@@ -845,6 +854,7 @@
   global.TravelUI = {
     esc,
     getRate,
+    renderDayRibbonHtml,
     renderItineraryPanel,
     renderInfoPanel,
     renderChecklistsPanel,

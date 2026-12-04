@@ -212,8 +212,9 @@ button {
 .app-workspace {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: grid;
-  grid-template-columns: 470px 1fr;
+  grid-template-columns: 470px minmax(0, 1fr);
   position: relative;
 }
 
@@ -222,6 +223,7 @@ button {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   z-index: 20;
@@ -392,8 +394,27 @@ button {
   font-size: 12px;
 }
 
+.day-notes-toggle {
+  margin-top: 8px;
+}
+
+.day-notes-toggle summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.day-notes-toggle summary::-webkit-details-marker {
+  display: none;
+}
+
 .day-notes-box {
-  margin-top: 10px;
+  margin-top: 6px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -884,9 +905,35 @@ button {
 /* ---------------- Map Pane & Floating Cards ---------------- */
 .map-pane {
   position: relative;
+  min-width: 0;
   min-height: 0;
   height: 100%;
+  max-width: 100%;
+  overflow: hidden;
   background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+}
+
+.map-day-bar {
+  display: none;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 10px;
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  z-index: 460;
+}
+
+.app-workspace.tablet-map-expanded .map-day-bar {
+  display: block;
+}
+
+.map-canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 #tripMapCanvas {
@@ -1892,22 +1939,26 @@ button {
    MOBILE BREAKPOINT (< 768px)
    ========================================================================== */
 @media (max-width: 767px) {
+  body.is-mobile-map-view .app-header {
+    display: none;
+  }
+
   .app-header {
     height: auto;
-    min-height: 56px;
-    padding: 8px 12px;
+    min-height: 48px;
+    padding: 6px 10px;
     flex-wrap: wrap;
     gap: 6px;
   }
 
   .brand-logo {
-    width: 32px;
-    height: 32px;
-    font-size: 16px;
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
   }
 
-  .brand-titles h1 { font-size: 14.5px; }
-  .brand-titles p { font-size: 11px; }
+  .brand-titles h1 { font-size: 14px; }
+  .brand-titles p { display: none; }
 
   .header-pills {
     width: 100%;
@@ -1932,8 +1983,9 @@ button {
   .app-workspace {
     flex: 1;
     min-height: 0;
+    min-width: 0;
     padding-bottom: var(--mobile-nav-h);
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .desktop-tabs {
@@ -1952,7 +2004,20 @@ button {
   }
 
   .app-workspace[data-mobile-view="map"] .map-pane {
+    display: flex;
+  }
+
+  .map-day-bar {
     display: block;
+  }
+
+  .map-day-bar .day-pill {
+    min-width: 58px;
+    padding: 4px 7px;
+  }
+
+  .map-day-bar .day-pill .dp-wd {
+    display: none;
   }
 
   .app-workspace[data-mobile-view="tools"] .mobile-tools-pane {
@@ -1971,8 +2036,11 @@ button {
   }
 
   .map-floating-toolbar {
-    flex-direction: column;
-    align-items: flex-start;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .fx-calc-grid, .w-daily-grid {

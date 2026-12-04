@@ -31,7 +31,8 @@
     mapProviderManual: false,
     mapLayerType: 'default',       // default | satellite (always defaults to standard map)
     theme: 'light',
-    showMapLabels: true,
+    showMapLabels: false,
+    showMapLabelsUserSet: false,
     showAllDaysOnMap: false,
     homeCurrency: 'TWD',
     travelers: 1,
@@ -79,7 +80,10 @@
         if (s.bookingStatuses && typeof s.bookingStatuses === 'object') state.bookingStatuses = s.bookingStatuses;
         if (s.homeCurrency) state.homeCurrency = s.homeCurrency;
         if (Number.isInteger(s.travelers) && s.travelers >= 1) state.travelers = s.travelers;
-        if (typeof s.showMapLabels === 'boolean') state.showMapLabels = s.showMapLabels;
+        if (s.showMapLabelsUserSet && typeof s.showMapLabels === 'boolean') {
+          state.showMapLabels = s.showMapLabels;
+          state.showMapLabelsUserSet = true;
+        }
       }
     } catch {
       // ignore
@@ -107,7 +111,8 @@
         bookingStatuses: state.bookingStatuses,
         homeCurrency: state.homeCurrency,
         travelers: state.travelers,
-        showMapLabels: state.showMapLabels
+        showMapLabels: state.showMapLabels,
+        showMapLabelsUserSet: state.showMapLabelsUserSet
       }));
     } catch {
       // ignore
@@ -130,7 +135,7 @@
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
     const btn = document.getElementById('themeToggleBtn');
-    if (btn) btn.textContent = state.theme === 'dark' ? '☀️ 日間' : '🌙 夜間';
+    if (btn) btn.textContent = state.theme === 'dark' ? '☀️' : '🌙';
     if (mapCtrl) mapCtrl.setTheme(state.theme);
   }
 
@@ -143,7 +148,8 @@
     const clockEl = document.getElementById('headerClockPill');
     if (clockEl) {
       const destShort = (meta.destination || '當地').split('・')[0];
-      clockEl.innerHTML = `<span class="clk-dest">🕒 ${global.TravelUI.esc(destShort)} <strong>${destTime}</strong></span><span class="clk-sep">|</span><span class="clk-home">本國 ${homeTime}</span>`;
+      clockEl.innerHTML = `<span class="clk-dest">🕒 ${global.TravelUI.esc(destShort)} <strong>${destTime}</strong></span>`;
+      clockEl.title = `${destShort} ${destTime}｜本國 ${homeTime}`;
     }
   }
 
@@ -157,24 +163,19 @@
     // Map provider switcher
     const appleBtn = document.getElementById('btnProviderApple');
     const googleBtn = document.getElementById('btnProviderGoogle');
-    const osBadge = document.getElementById('mapOsBadge');
     if (appleBtn) appleBtn.classList.toggle('is-active', state.mapProvider === 'apple');
     if (googleBtn) googleBtn.classList.toggle('is-active', state.mapProvider === 'google');
-    if (osBadge) {
-      osBadge.textContent = state.mapProviderManual
-        ? '手動選擇'
-        : `依 ${deviceInfo.osLabel} 自動預設`;
-    }
 
-    // Quick FX pill (1-second auto-sync display)
+    // Quick FX pill (1-second auto-sync in background; concise display)
     const fxPill = document.getElementById('headerFxPill');
     if (fxPill) {
       const localCur = meta.localCurrency || 'JPY';
       const homeCur = state.homeCurrency || meta.homeCurrency || 'TWD';
       const rate = global.TravelUI.getRate(state);
       const liveDot = state.fx && state.fx.isLive ? '<span class="live-dot" aria-hidden="true"></span>' : '🟡';
-      const syncClock = state.fx && state.fx.syncedAt ? ` <span class="fx-pill-time">${state.fx.syncedAt}</span>` : '';
-      fxPill.innerHTML = `${liveDot} 1 ${localCur} ≈ <strong>${rate.toFixed(rate < 1 ? 4 : 3)}</strong> ${homeCur}${syncClock}`;
+      const syncClock = state.fx && state.fx.syncedAt ? state.fx.syncedAt : '--:--:--';
+      fxPill.innerHTML = `${liveDot} 1 ${localCur} ≈ <strong>${rate.toFixed(rate < 1 ? 4 : 3)}</strong> ${homeCur}`;
+      fxPill.title = `每秒自動同步最新匯率（最後同步 ${syncClock}）`;
     }
 
     // Map layer switcher (預設地圖 vs 衛星圖)
@@ -192,9 +193,11 @@
         const w = state.weatherByKey[key];
         if (w && w.current) {
           const info = global.TravelServices.getWmoInfo(w.current.weather_code);
-          weatherPill.innerHTML = `${info.icon} ${global.TravelUI.esc(day.weatherCoords.name.split('（')[0])} <strong>${Math.round(w.current.temperature_2m)}°C</strong>`;
+          weatherPill.innerHTML = `${info.icon} <strong>${Math.round(w.current.temperature_2m)}°C</strong>`;
+          weatherPill.title = `${day.weatherCoords.name}：${info.label}`;
         } else if (day.seasonalTempHint) {
-          weatherPill.innerHTML = `🌡️ ${global.TravelUI.esc(day.weatherCoords.name.split('（')[0])} ${day.seasonalTempHint.min}–${day.seasonalTempHint.max}°C`;
+          weatherPill.innerHTML = `🌡️ ${day.seasonalTempHint.min}–${day.seasonalTempHint.max}°C`;
+          weatherPill.title = day.weatherCoords.name;
         }
       }
     }
@@ -259,7 +262,14 @@
     if (mapPane) mapPane.classList.toggle('has-drawer-open', hasContent);
   }
 
+  function renderMapDayRibbon() {
+    const el = document.getElementById('mapDayRibbon');
+    if (!el) return;
+    el.innerHTML = `<div class="day-ribbon">${global.TravelUI.renderDayRibbonHtml(state)}</div>`;
+  }
+
   function renderMapAndOverlay(fitBounds = true) {
+    renderMapDayRibbon();
     const day = getActiveDay();
     if (mapCtrl && day) {
       mapCtrl.setProvider(state.mapProvider);
@@ -282,10 +292,11 @@
     if (!appShell) return;
 
     appShell.classList.toggle('tablet-map-expanded', state.tabletMapExpanded);
+    document.body.classList.toggle('is-mobile-map-view', isMobile && state.activeMobileTab === 'map');
 
     const toggleTabletBtn = document.getElementById('btnTabletExpandMap');
     if (toggleTabletBtn) {
-      toggleTabletBtn.textContent = state.tabletMapExpanded ? '📋 顯示行程面板' : '🗺️ 放大地圖';
+      toggleTabletBtn.textContent = state.tabletMapExpanded ? '📋 側欄' : '🗺️ 放大';
     }
 
     if (isMobile) {
@@ -1210,6 +1221,7 @@
 
     document.getElementById('btnMapLabels').addEventListener('click', () => {
       state.showMapLabels = !state.showMapLabels;
+      state.showMapLabelsUserSet = true;
       persistState();
       updateHeaderPills();
       renderMapAndOverlay(false);

@@ -43,7 +43,7 @@
       this.provider = 'apple';
       this.layerType = 'default'; // 'default' | 'satellite'
       this.theme = 'light';
-      this.showLabels = true;
+      this.showLabels = false;
       this.showAllDays = false;
 
       this.currentStops = [];
@@ -67,6 +67,8 @@
       this.routeLayer = L.layerGroup().addTo(this.map);
       this.backupLayer = L.layerGroup().addTo(this.map);
       this.markerLayer = L.layerGroup().addTo(this.map);
+
+      this.map.on('zoomend', () => this.updateLegVisibility());
 
       this.applyTileLayer();
     }
@@ -138,10 +140,10 @@
         return;
       }
 
-      const url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      const url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
       const attribution = this.provider === 'apple'
-        ? '&copy; OpenStreetMap contributors (Apple預設風格)'
-        : '&copy; OpenStreetMap contributors (Google預設風格)';
+        ? '&copy; Esri, HERE, Garmin, OpenStreetMap (Apple風格)'
+        : '&copy; Esri, HERE, Garmin, OpenStreetMap (Google風格)';
 
       this.tileLayer = L.tileLayer(url, {
         maxZoom: 19,
@@ -331,7 +333,16 @@
         arrowMarker.on('click', handleLegClick);
         pillMarker.on('click', handleLegClick);
 
-        this.legElements.push({ index: i, polyline, arrowMarker, pillMarker, baseColor, activeColor });
+        this.legElements.push({
+          index: i,
+          fromLatLng: [from.lat, from.lng],
+          toLatLng: [to.lat, to.lng],
+          polyline,
+          arrowMarker,
+          pillMarker,
+          baseColor,
+          activeColor
+        });
       }
 
       // Draw numbered stop pins
@@ -384,6 +395,21 @@
           });
         }
       }
+
+      setTimeout(() => this.updateLegVisibility(), 120);
+    }
+
+    updateLegVisibility() {
+      if (!this.map) return;
+      this.legElements.forEach((leg) => {
+        const p1 = this.map.latLngToContainerPoint(leg.fromLatLng);
+        const p2 = this.map.latLngToContainerPoint(leg.toLatLng);
+        const pixelDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const pillEl = leg.pillMarker && leg.pillMarker.getElement();
+        if (pillEl) {
+          pillEl.style.display = (pixelDist >= 72 || leg.index === this.selectedLegIndex) ? '' : 'none';
+        }
+      });
     }
 
     fitCurrentDay() {
